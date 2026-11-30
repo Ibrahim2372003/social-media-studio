@@ -4,7 +4,8 @@
     "rootDir": ".",
     "noEmit": true,
     "incremental": false,
-    "types": ["node", "jest"]
+    "types": ["node", "jest"],
+    "isolatedModules": true
   },
   "include": ["src/**/*.ts", "test/**/*.ts"],
   "exclude": ["node_modules", "dist"]
