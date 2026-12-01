@@ -38,7 +38,17 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - HMAC-SHA256 signed `post.published` webhooks (`t=...,v1=...` scheme, single delivery attempt).
 - Tests: unit (store, scenarios, signatures) plus HTTP e2e covering every endpoint and scenario, including a live webhook receiver.
 
-## Phases 5-10
+## Phase 5, Publishing engine and idempotency (implemented, in review)
+
+- `SocialPublisher` interface and `PublisherRegistry`; first implementation `MockPlatformPublisher` talking HTTP to the mock platform, classifying outcomes as published / rate-limited / transient / permanent / ambiguous.
+- `Delivery`, `PublishAttempt` and `IdempotencyRecord` models; third migration, including a partial unique index blocking duplicate active deliveries per version and platform.
+- `POST /posts/:id/publish` with a required `Idempotency-Key` header: one delivery per target platform, pinned to the current version; replays return the stored response, changed payloads get 409, concurrent duplicates race on the unique constraint and wait for the winner's response.
+- Delivery state machine (`PENDING/IN_PROGRESS/PUBLISHED/RETRY_WAITING/FAILED/RECONCILIATION_REQUIRED/CANCELLED`) with persisted attempts, `Retry-After` honored, bounded exponential backoff with jitter, and a retry budget (`PUBLISH_MAX_ATTEMPTS`).
+- Ambiguous outcomes are never blindly republished: `POST /deliveries/:id/reconcile` resends the same platform idempotency key. Manual retry endpoint for `RETRY_WAITING`/`FAILED`. Republishing a version only retries the destinations that did not succeed.
+- Details in [publishing.md](publishing.md).
+- Tests: rule unit tests, adapter tests over real HTTP against a contract stub, and database-backed e2e with scripted publishers (idempotent replay, concurrency, ownership, failure classes, reconciliation, partial republish).
+
+## Phases 6-10
 
 Tracked at the roadmap level in the master plan. Detailed tasks will be added here when each phase starts.
 

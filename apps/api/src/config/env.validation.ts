@@ -37,6 +37,34 @@ export class EnvironmentVariables {
   @Min(1)
   @Max(365)
   REFRESH_TOKEN_TTL_DAYS: number = 30;
+
+  /** Base URL of the mock platform (Phase 5). Local-development default. */
+  @IsOptional()
+  @IsString()
+  MOCK_PLATFORM_BASE_URL?: string;
+
+  /** Bearer token for the mock platform. Local-development default. */
+  @IsOptional()
+  @IsString()
+  MOCK_PLATFORM_TOKEN?: string;
+
+  /** Timeout for one publish call to a platform, in milliseconds. */
+  @IsInt()
+  @Min(100)
+  @Max(60000)
+  PUBLISH_TIMEOUT_MS: number = 5000;
+
+  /** Maximum publication attempts per delivery before it is marked FAILED. */
+  @IsInt()
+  @Min(1)
+  @Max(10)
+  PUBLISH_MAX_ATTEMPTS: number = 5;
+
+  /** Retention of API idempotency keys, in hours. */
+  @IsInt()
+  @Min(1)
+  @Max(168)
+  IDEMPOTENCY_TTL_HOURS: number = 24;
 }
 
 /**
