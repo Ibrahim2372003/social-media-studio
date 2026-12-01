@@ -15,6 +15,8 @@ model User {
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   refreshTokens RefreshToken[]
+  campaigns     Campaign[]
+  posts         Post[]
 }
 
 model RefreshToken {
@@ -31,4 +33,76 @@ model RefreshToken {
 
   @@index([userId])
   @@index([familyId])
+}
+
+enum CampaignStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum PostStatus {
+  DRAFT
+  READY
+  SCHEDULED
+  ARCHIVED
+}
+
+enum Platform {
+  X
+  LINKEDIN
+  FACEBOOK
+  INSTAGRAM
+}
+
+enum PostVersionSource {
+  USER
+  AI_ACCEPTED
+  RESTORED
+}
+
+model Campaign {
+  id          String         @id @default(uuid())
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String
+  name        String
+  description String?
+  goal        String?
+  status      CampaignStatus @default(ACTIVE)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  posts       Post[]
+
+  @@index([userId, status])
+}
+
+model Post {
+  id              String        @id @default(uuid())
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId          String
+  campaign        Campaign?     @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  campaignId      String?
+  status          PostStatus    @default(DRAFT)
+  targetPlatforms Platform[]
+  scheduledAt     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  versions        PostVersion[]
+
+  @@index([userId, status])
+  @@index([campaignId])
+}
+
+/// Immutable text snapshot. The current version of a post is the one with the
+/// highest `number`.
+model PostVersion {
+  id              String            @id @default(uuid())
+  post            Post              @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId          String
+  number          Int
+  content         String
+  source          PostVersionSource @default(USER)
+  parentVersionId String?
+  createdAt       DateTime          @default(now())
+
+  @@unique([postId, number])
 }
