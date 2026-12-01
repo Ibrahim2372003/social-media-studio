@@ -1,19 +1,18 @@
 import {
   BadRequestException,
   ConflictException,
-  Inject,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Delivery, Platform, Prisma } from '@prisma/client';
+import { Delivery, DeliveryState, Platform, Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { assertPublishable } from '../posts/post-rules.js';
-import { ACTIVE_STATES, decideNextState, RETRYABLE_STATES } from './delivery-rules.js';
+import { ACTIVE_STATES, RETRYABLE_STATES } from './delivery-rules.js';
+import { DeliveryExecutor } from './delivery-executor.service.js';
 import { DeliveryDetailView, DeliveryView, PublishResultView, deliveryView } from './dto.js';
-import { PublisherRegistry, PublishOutcome, SOCIAL_PUBLISHERS } from './publisher.js';
 
 const latestVersion = { versions: { orderBy: { number: 'desc' }, take: 1 } } as const;
 const withAttemptCount = { _count: { select: { attempts: true } } } as const;
@@ -42,10 +41,10 @@ export class PublishingService {
 
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(SOCIAL_PUBLISHERS) private readonly publishers: PublisherRegistry,
+    private readonly executor: DeliveryExecutor,
     config: ConfigService,
   ) {
-    this.maxAttempts = config.get<number>('PUBLISH_MAX_ATTEMPTS') ?? 5;
+    this.maxAttempts = this.executor.maxAttempts;
     this.idempotencyTtlHours = config.get<number>('IDEMPOTENCY_TTL_HOURS') ?? 24;
   }
 
@@ -194,7 +193,7 @@ export class PublishingService {
         'The retry budget is exhausted. Publish the post again with a new Idempotency-Key to start a fresh delivery.',
       );
     }
-    return this.runAttempt(delivery.id, attempts + 1);
+    return this.runAttempt(delivery.id, attempts + 1, RETRYABLE_STATES);
   }
 
   /**
@@ -211,7 +210,7 @@ export class PublishingService {
       );
     }
     const attempts = await this.prisma.publishAttempt.count({ where: { deliveryId } });
-    return this.runAttempt(delivery.id, attempts + 1);
+    return this.runAttempt(delivery.id, attempts + 1, ['RECONCILIATION_REQUIRED']);
   }
 
   private async loadOwnedDelivery(userId: string, deliveryId: string): Promise<Delivery> {
@@ -292,66 +291,19 @@ export class PublishingService {
   }
 
   /**
-   * Runs one publication attempt: marks the delivery IN_PROGRESS, calls the
-   * platform, then persists the attempt and the resulting state in one go.
-   * A crash between the call and the write leaves the delivery IN_PROGRESS;
-   * recovering those is worker territory (Phase 6).
+   * Immediate (API-side) attempt: claims the delivery atomically, then runs
+   * it through the shared executor. Losing the claim means a worker or
+   * another request already owns this delivery.
    */
-  private async runAttempt(deliveryId: string, attemptNumber: number): Promise<DeliveryView> {
-    const delivery = await this.prisma.delivery.findUniqueOrThrow({
-      where: { id: deliveryId },
-      include: { postVersion: true },
-    });
-    await this.prisma.delivery.update({
-      where: { id: deliveryId },
-      data: { state: 'IN_PROGRESS' },
-    });
-
-    let outcome: PublishOutcome;
-    const startedAt = new Date();
-    try {
-      const publisher = this.publishers.forPlatform(delivery.platform);
-      outcome = await publisher.publish({
-        content: delivery.postVersion.content,
-        idempotencyKey: delivery.idempotencyKey,
-      });
-    } catch (error) {
-      // A misbehaving adapter is a transient error, never a crash of the API.
-      const message = error instanceof Error ? error.message : String(error);
-      outcome = {
-        kind: 'TRANSIENT_ERROR',
-        message: `Publisher error: ${message}`,
-        httpStatus: null,
-      };
+  private async runAttempt(
+    deliveryId: string,
+    attemptNumber: number,
+    from: readonly DeliveryState[] = ['PENDING'],
+  ): Promise<DeliveryView> {
+    if (!(await this.executor.claim(deliveryId, from))) {
+      throw new ConflictException('This delivery is already being processed.');
     }
-    const decision = decideNextState(outcome, attemptNumber, this.maxAttempts);
-
-    await this.prisma.publishAttempt.create({
-      data: {
-        deliveryId,
-        number: attemptNumber,
-        outcome: decision.outcome,
-        httpStatus: outcome.httpStatus,
-        errorCode: outcome.kind === 'PERMANENT_ERROR' ? (outcome.errorCode ?? null) : null,
-        errorSummary: decision.lastError,
-        retryAfterSeconds: outcome.kind === 'RATE_LIMITED' ? outcome.retryAfterSeconds : null,
-        startedAt,
-      },
-    });
-    const updated = await this.prisma.delivery.update({
-      where: { id: deliveryId },
-      data: {
-        state: decision.state,
-        lastError: decision.lastError,
-        nextRetryAt: decision.nextRetryAt,
-        remoteId: outcome.kind === 'PUBLISHED' ? outcome.remoteId : delivery.remoteId,
-      },
-      include: withAttemptCount,
-    });
-    this.logger.log(
-      `delivery ${delivery.id} (${delivery.platform}) attempt ${attemptNumber}: ${decision.outcome} -> ${decision.state}`,
-    );
-    return deliveryView(updated);
+    return this.executor.runClaimed(deliveryId, attemptNumber);
   }
 }
 
