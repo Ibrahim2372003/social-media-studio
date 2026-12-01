@@ -39,3 +39,9 @@ Post 1--* AIWritingSession 1--* AISuggestion
 - Every owned table carries `userId` (directly or via parent) and is queried with it.
 - All timestamps are UTC.
 - Migrations are committed, tested on a clean database, and destructive changes need explicit approval.
+
+## Phase 3 notes
+
+- A post's current version is the `PostVersion` with the highest `number` (no pointer column, so there is no circular reference). Versions are never edited or deleted except with the post.
+- `Post.targetPlatforms` is a PostgreSQL enum array (`X`, `LINKEDIN`, `FACEBOOK`, `INSTAGRAM`). `SocialAccount` arrives in Phase 4-5.
+- `Post.campaignId` is nullable; deleting a campaign sets it to null.
