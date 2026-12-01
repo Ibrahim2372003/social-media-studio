@@ -118,7 +118,7 @@ docs/       Master plan, architecture, data model, backlog, ADRs
 | 0     | Architecture and project design         | Done        |
 | 1     | Foundation (monorepo, API, web, Docker) | Done        |
 | 2     | Database and authentication             | In review   |
-| 3     | Campaigns and posts                     | Not started |
+| 3     | Campaigns and posts                     | In review   |
 | 4     | Mock platform                           | Not started |
 | 5     | Publishing engine and idempotency       | Not started |
 | 6     | Scheduling and worker                   | Not started |
