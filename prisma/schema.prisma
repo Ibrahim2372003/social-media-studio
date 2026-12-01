@@ -8,15 +8,17 @@ datasource db {
 }
 
 model User {
-  id            String         @id @default(uuid())
-  email         String         @unique
-  passwordHash  String
-  name          String?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  refreshTokens RefreshToken[]
-  campaigns     Campaign[]
-  posts         Post[]
+  id                 String              @id @default(uuid())
+  email              String              @unique
+  passwordHash       String
+  name               String?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  refreshTokens      RefreshToken[]
+  campaigns          Campaign[]
+  posts              Post[]
+  deliveries         Delivery[]
+  idempotencyRecords IdempotencyRecord[]
 }
 
 model RefreshToken {
@@ -60,6 +62,24 @@ enum PostVersionSource {
   RESTORED
 }
 
+enum DeliveryState {
+  PENDING
+  IN_PROGRESS
+  PUBLISHED
+  RETRY_WAITING
+  FAILED
+  RECONCILIATION_REQUIRED
+  CANCELLED
+}
+
+enum PublishAttemptOutcome {
+  SUCCESS
+  RATE_LIMITED
+  TRANSIENT_ERROR
+  PERMANENT_ERROR
+  AMBIGUOUS
+}
+
 model Campaign {
   id          String         @id @default(uuid())
   user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -87,6 +107,7 @@ model Post {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   versions        PostVersion[]
+  deliveries      Delivery[]
 
   @@index([userId, status])
   @@index([campaignId])
@@ -103,6 +124,74 @@ model PostVersion {
   source          PostVersionSource @default(USER)
   parentVersionId String?
   createdAt       DateTime          @default(now())
+  deliveries      Delivery[]
 
   @@unique([postId, number])
+}
+
+/// One destination of one post version: the content pinned to a version going
+/// to a single platform. State changes are persisted; jobs (Phase 6) carry
+/// only the delivery id.
+model Delivery {
+  id             String           @id @default(uuid())
+  post           Post             @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId         String
+  /// Denormalized owner so every query stays scoped to the token's user.
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId         String
+  /// The exact version this delivery publishes; later edits do not change it.
+  postVersion    PostVersion      @relation(fields: [postVersionId], references: [id], onDelete: Cascade)
+  postVersionId  String
+  platform       Platform
+  state          DeliveryState    @default(PENDING)
+  /// Id assigned by the platform once published.
+  remoteId       String?
+  /// Key sent to the platform for this delivery. Unique so a retry or a
+  /// reconciliation can never create a second remote post for one delivery.
+  idempotencyKey String           @unique
+  nextRetryAt    DateTime?
+  lastError      String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  attempts       PublishAttempt[]
+
+  @@index([userId, state])
+  @@index([postId])
+}
+
+/// One publication try of a delivery. Never edited after it finishes.
+model PublishAttempt {
+  id                String                @id @default(uuid())
+  delivery          Delivery              @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  deliveryId        String
+  number            Int
+  outcome           PublishAttemptOutcome
+  httpStatus        Int?
+  errorCode         String?
+  errorSummary      String?
+  retryAfterSeconds Int?
+  startedAt         DateTime
+  finishedAt        DateTime              @default(now())
+
+  @@unique([deliveryId, number])
+  @@index([deliveryId])
+}
+
+/// API-level idempotency for publish requests. The unique (userId, key) pair
+/// makes concurrent duplicates safe: the loser of the insert race waits for
+/// the winner's stored response instead of publishing twice.
+model IdempotencyRecord {
+  id          String   @id @default(uuid())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String
+  key         String
+  /// SHA-256 of the normalized request (post, version and platforms).
+  requestHash String
+  /// Stored response body; null while the first request is still running.
+  response    Json?
+  createdAt   DateTime @default(now())
+  expiresAt   DateTime
+
+  @@unique([userId, key])
+  @@index([expiresAt])
 }
