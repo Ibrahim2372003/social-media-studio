@@ -1,0 +1,179 @@
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Post, PostVersion, Prisma } from '@prisma/client';
+import { Page, pageArgs } from '../common/pagination.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { ChangeStatusDto, CreatePostDto, ListPostsQuery, UpdatePostDto } from './dto.js';
+import { assertPublishable, assertTransition, isEditable } from './post-rules.js';
+
+type PostWithLatest = Post & { versions: PostVersion[] };
+const latestVersion = { versions: { orderBy: { number: 'desc' }, take: 1 } } as const;
+
+export interface PostView extends Omit<Post, never> {
+  currentVersion: PostVersion | null;
+}
+
+function view(post: PostWithLatest): PostView {
+  const { versions, ...rest } = post;
+  return { ...rest, currentVersion: versions[0] ?? null };
+}
+
+/** Every query is scoped to the owner id taken from the access token. */
+@Injectable()
+export class PostsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private async assertCampaignOwned(userId: string, campaignId: string): Promise<void> {
+    const found = await this.prisma.campaign.findFirst({
+      where: { id: campaignId, userId },
+      select: { id: true },
+    });
+    if (!found) throw new NotFoundException('Campaign not found.');
+  }
+
+  private async load(userId: string, id: string): Promise<PostWithLatest> {
+    const post = await this.prisma.post.findFirst({
+      where: { id, userId },
+      include: latestVersion,
+    });
+    if (!post) throw new NotFoundException('Post not found.');
+    return post;
+  }
+
+  async create(userId: string, dto: CreatePostDto): Promise<PostView> {
+    if (dto.campaignId) await this.assertCampaignOwned(userId, dto.campaignId);
+    const post = await this.prisma.post.create({
+      data: {
+        userId,
+        campaignId: dto.campaignId,
+        targetPlatforms: dto.targetPlatforms ?? [],
+        versions: { create: { number: 1, content: dto.content, source: 'USER' } },
+      },
+      include: latestVersion,
+    });
+    return view(post);
+  }
+
+  async list(userId: string, q: ListPostsQuery): Promise<Page<PostView>> {
+    const where: Prisma.PostWhereInput = {
+      userId,
+      ...(q.status ? { status: q.status } : {}),
+      ...(q.campaignId ? { campaignId: q.campaignId } : {}),
+      ...(q.platform ? { targetPlatforms: { has: q.platform } } : {}),
+      ...(q.q ? { versions: { some: { content: { contains: q.q, mode: 'insensitive' } } } } : {}),
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.post.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        include: latestVersion,
+        ...pageArgs(q),
+      }),
+      this.prisma.post.count({ where }),
+    ]);
+    return { items: items.map(view), page: q.page, pageSize: q.pageSize, total };
+  }
+
+  async get(userId: string, id: string): Promise<PostView> {
+    return view(await this.load(userId, id));
+  }
+
+  async update(userId: string, id: string, dto: UpdatePostDto): Promise<PostView> {
+    const post = await this.load(userId, id);
+    if (!isEditable(post.status)) {
+      throw new ConflictException(
+        `A ${post.status} post cannot be edited. Move it back to DRAFT first.`,
+      );
+    }
+    const current = post.versions[0]!;
+    if (dto.baseVersionId && dto.baseVersionId !== current.id) {
+      throw new ConflictException({
+        message: 'The post changed since the version this edit was based on.',
+        currentVersionId: current.id,
+      });
+    }
+    if (dto.campaignId) await this.assertCampaignOwned(userId, dto.campaignId);
+
+    const contentChanged = dto.content !== undefined && dto.content !== current.content;
+    const data: Prisma.PostUpdateInput = {};
+    if (dto.targetPlatforms) data.targetPlatforms = dto.targetPlatforms;
+    if (dto.campaignId !== undefined) {
+      data.campaign = dto.campaignId ? { connect: { id: dto.campaignId } } : { disconnect: true };
+    }
+    // Any edit to a READY post needs review again.
+    if (post.status === 'READY') data.status = 'DRAFT';
+    if (contentChanged) {
+      data.versions = {
+        create: {
+          number: current.number + 1,
+          content: dto.content!,
+          source: 'USER',
+          parentVersionId: current.id,
+        },
+      };
+    }
+    const updated = await this.prisma.post.update({
+      where: { id },
+      data,
+      include: latestVersion,
+    });
+    return view(updated);
+  }
+
+  async changeStatus(userId: string, id: string, dto: ChangeStatusDto): Promise<PostView> {
+    const post = await this.load(userId, id);
+    assertTransition(post.status, dto.status);
+    const scheduledAt = dto.status === 'SCHEDULED' ? (dto.scheduledAt ?? null) : null;
+    const content = post.versions[0]?.content ?? '';
+    assertPublishable(dto.status, content, post.targetPlatforms, scheduledAt);
+    const updated = await this.prisma.post.update({
+      where: { id },
+      data: { status: dto.status, scheduledAt },
+      include: latestVersion,
+    });
+    return view(updated);
+  }
+
+  async remove(userId: string, id: string): Promise<void> {
+    await this.load(userId, id);
+    await this.prisma.post.delete({ where: { id } });
+  }
+
+  async listVersions(userId: string, id: string): Promise<PostVersion[]> {
+    await this.load(userId, id);
+    return this.prisma.postVersion.findMany({
+      where: { postId: id },
+      orderBy: { number: 'desc' },
+    });
+  }
+
+  /** Restoring never rewrites history: it appends a new RESTORED version. */
+  async restoreVersion(userId: string, id: string, versionId: string): Promise<PostView> {
+    const post = await this.load(userId, id);
+    if (!isEditable(post.status)) {
+      throw new ConflictException(
+        `A ${post.status} post cannot be edited. Move it back to DRAFT first.`,
+      );
+    }
+    const target = await this.prisma.postVersion.findFirst({
+      where: { id: versionId, postId: id },
+    });
+    if (!target) throw new NotFoundException('Version not found.');
+    const current = post.versions[0]!;
+    const updated = await this.prisma.post.update({
+      where: { id },
+      data: {
+        ...(post.status === 'READY' ? { status: 'DRAFT' as const } : {}),
+        versions: {
+          create: {
+            number: current.number + 1,
+            content: target.content,
+            source: 'RESTORED',
+            parentVersionId: target.id,
+          },
+        },
+      },
+      include: latestVersion,
+    });
+    return view(updated);
+  }
+}
