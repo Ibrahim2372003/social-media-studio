@@ -2,7 +2,7 @@
 
 An AI-powered social media management platform: create campaigns, write and review posts with an AI writing assistant (Modern Standard Arabic, Egyptian Arabic, English, and mixed text), schedule them, and publish them reliably across platforms.
 
-> **Status: Phase 5 (publishing engine) in review.** The API has campaigns and posts with draft history on Prisma/PostgreSQL, JWT auth with refresh-token rotation, and a publishing engine with idempotency, per-destination deliveries, retries and reconciliation against the deterministic `apps/mock-platform`. Scheduling, the worker and AI are not implemented yet.
+> **Status: Phase 6 (scheduling and worker) in review.** The API has campaigns and posts with draft history on Prisma/PostgreSQL, JWT auth with refresh-token rotation, and a publishing engine with idempotency, per-destination deliveries, retries and reconciliation against the deterministic `apps/mock-platform`. A separate worker process (BullMQ on Redis) publishes scheduled posts, runs delayed retries and recovers after crashes. The product UI and AI are not implemented yet.
 
 ## Goals
 
@@ -57,6 +57,10 @@ Check the API: `curl http://localhost:3000/health` returns `{"status":"ok",...}`
 
 A standalone fake social platform for developing and testing publishing without real social accounts. Build and run it with `npm run dev:mock`, then publish against `http://localhost:4100/v1/posts` with the `dev-mock-token` bearer token. It supports deterministic failure scenarios (rate limits with `Retry-After`, temporary and permanent failures, delays, ambiguous outcomes), idempotency-key deduplication, status lookup and HMAC-signed `post.published` webhooks. The full contract and scenario list: [docs/mock-platform.md](docs/mock-platform.md).
 
+## Scheduling and worker (Phase 6)
+
+A second process, the worker, publishes SCHEDULED posts when they are due, runs retries at the time the platform allows (`Retry-After` honored), and recovers deliveries left half-done by a crash. PostgreSQL is the source of truth; Redis and BullMQ only carry "look at this delivery" jobs, so losing Redis loses nothing the next sweep cannot rebuild. Start it with `npm run infra:up`, then `npm run dev:worker` (needs `REDIS_URL`, see `.env.example`). Details and guarantees: [docs/worker.md](docs/worker.md).
+
 ## Publishing engine (Phase 5)
 
 `POST /posts/:id/publish` (with an `Idempotency-Key` header) publishes the post's current version to its target platforms: one **delivery** per destination, each with its own state machine, persisted attempts and platform idempotency key. Transient errors and rate limits wait in `RETRY_WAITING` (honoring `Retry-After`, bounded backoff with jitter), permanent errors fail, and ambiguous outcomes go to `RECONCILIATION_REQUIRED`, where an idempotent retry with the same key resolves them instead of risking a duplicate post. API idempotency keys are stored per user with a request hash: replays return the original response, changed payloads get a 409, and concurrent duplicates are safe. Details: [docs/publishing.md](docs/publishing.md).
@@ -97,12 +101,13 @@ Stop the infrastructure with `npm run infra:down`. Avoid `docker compose down -v
 | `npm run build`        | Build the API and web app                             |
 | `npm test`             | Jest (API unit and HTTP tests), Vitest (web)          |
 | `npm run dev:mock`     | Build and run the mock platform (port 4100)           |
+| `npm run dev:worker`   | Run the worker in watch mode (needs Redis)            |
 | `npm run db:migrate`   | Create/apply Prisma migrations locally (needs DB)     |
 | `npm run db:deploy`    | Apply committed migrations (CI and production)        |
 | `npm run db:seed`      | Create the demo user from `SEED_USER_*` variables     |
 | `npm run check`        | Lint, format check, typecheck, build and test in turn |
 
-CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck, build and tests, and validates the Compose file.
+CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck, build and tests against PostgreSQL and Redis services, and validates the Compose file.
 
 ## Repository layout
 
@@ -114,13 +119,13 @@ prisma/             Prisma schema, committed migrations and seed script
 docs/               Master plan, architecture, data model, backlog, ADRs
 ```
 
-`apps/worker` and `packages/` are added in the phases that need them.
+The worker is an entrypoint of `apps/api` (`src/worker`), so it shares Prisma and the publishing engine without a separate package. `packages/` is added if a later phase needs it.
 
 ## Known limitations
 
 - NestJS 12 is ESM-only, so the API is an ES module project (`"type": "module"`, `.js` suffixes on relative imports) and its Jest tests run with `--experimental-vm-modules`.
 - The mock platform stores everything in memory and delivers webhooks only once; it is a test tool, not a production adapter.
-- There is no worker, publishing engine or product UI yet.
+- There is no product UI yet. The worker has no health endpoint and no metrics; run one worker per environment until you have monitoring.
 
 ## Documentation
 
@@ -138,9 +143,9 @@ docs/               Master plan, architecture, data model, backlog, ADRs
 | 1     | Foundation (monorepo, API, web, Docker) | Done        |
 | 2     | Database and authentication             | Done        |
 | 3     | Campaigns and posts                     | Done        |
-| 4     | Mock platform                           | In review   |
-| 5     | Publishing engine and idempotency       | Not started |
-| 6     | Scheduling and worker                   | Not started |
+| 4     | Mock platform                           | Done        |
+| 5     | Publishing engine and idempotency       | Done        |
+| 6     | Scheduling and worker                   | In review   |
 | 7     | Telegram integration                    | Not started |
 | 8     | AI writing assistant                    | Not started |
 | 9     | Dashboard and writing workspace         | Not started |
