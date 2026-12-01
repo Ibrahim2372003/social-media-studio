@@ -1,6 +1,9 @@
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, Max, Min, validateSync } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Max, Min, validateSync } from 'class-validator';
+
+/** Only used when NODE_ENV is not production; production must set its own. */
+const DEV_JWT_SECRET = 'studio-dev-only-jwt-secret-change-me';
 
 export class EnvironmentVariables {
   @IsIn(['development', 'test', 'production'])
@@ -14,18 +17,49 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsIn(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
   LOG_LEVEL?: string;
+
+  /** PostgreSQL connection string used by Prisma. */
+  @IsOptional()
+  @IsString()
+  DATABASE_URL?: string;
+
+  @IsString()
+  JWT_ACCESS_SECRET: string = DEV_JWT_SECRET;
+
+  /** Access token lifetime in seconds. */
+  @IsInt()
+  @Min(60)
+  @Max(86400)
+  JWT_ACCESS_TTL_SECONDS: number = 900;
+
+  /** Refresh token lifetime in days. */
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  REFRESH_TOKEN_TTL_DAYS: number = 30;
 }
 
 /**
  * Validates configuration at startup so a bad environment fails fast.
- * Only variables the API actually uses in Phase 1 are required here;
- * database, Redis, JWT and integration settings are added with their phases.
+ * Database, queue and integration settings join this list with their phases.
  */
 export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {
   const validated = plainToInstance(EnvironmentVariables, config, {
     enableImplicitConversion: true,
   });
   const errors = validateSync(validated, { skipMissingProperties: false });
+  if (
+    validated.NODE_ENV === 'production' &&
+    (!config.JWT_ACCESS_SECRET || validated.JWT_ACCESS_SECRET === DEV_JWT_SECRET)
+  ) {
+    errors.push({
+      property: 'JWT_ACCESS_SECRET',
+      constraints: { isString: 'must be set to a strong secret in production' },
+      children: [],
+      target: validated,
+      value: undefined,
+    });
+  }
   if (errors.length > 0) {
     const details = errors.map(
       (e) => `${e.property}: ${Object.values(e.constraints ?? {}).join(', ')}`,

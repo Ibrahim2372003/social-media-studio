@@ -22,14 +22,20 @@
     "check": "npm run lint && npm run format:check && npm run typecheck && npm run build && npm run test",
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down",
-    "infra:logs": "docker compose logs -f"
+    "infra:logs": "docker compose logs -f",
+    "postinstall": "prisma generate --schema prisma/schema.prisma",
+    "db:migrate": "prisma migrate dev --schema prisma/schema.prisma",
+    "db:deploy": "prisma migrate deploy --schema prisma/schema.prisma",
+    "db:seed": "node prisma/seed.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@prisma/client": "^6.19.3",
     "eslint": "^10.15.0",
     "eslint-config-prettier": "^10.1.8",
     "globals": "^17.14.0",
     "prettier": "^3.10.1",
+    "prisma": "^6.19.3",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.73.0"
   },

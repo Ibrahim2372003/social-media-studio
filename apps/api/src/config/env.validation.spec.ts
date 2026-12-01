@@ -18,4 +18,25 @@ describe('validateEnv', () => {
   it('rejects an unknown NODE_ENV', () => {
     expect(() => validateEnv({ NODE_ENV: 'staging' })).toThrow(/NODE_ENV/);
   });
+
+  it('defaults the JWT settings outside production', () => {
+    const env = validateEnv({});
+    expect(env.JWT_ACCESS_SECRET).toBeTruthy();
+    expect(env.JWT_ACCESS_TTL_SECONDS).toBe(900);
+    expect(env.REFRESH_TOKEN_TTL_DAYS).toBe(30);
+  });
+
+  it('requires a real JWT secret in production', () => {
+    expect(() => validateEnv({ NODE_ENV: 'production' })).toThrow(/JWT_ACCESS_SECRET/);
+    expect(
+      validateEnv({ NODE_ENV: 'production', JWT_ACCESS_SECRET: 'a-strong-secret' })
+        .JWT_ACCESS_SECRET,
+    ).toBe('a-strong-secret');
+  });
+
+  it('converts numeric string lifetimes', () => {
+    const env = validateEnv({ JWT_ACCESS_TTL_SECONDS: '1800', REFRESH_TOKEN_TTL_DAYS: '7' });
+    expect(env.JWT_ACCESS_TTL_SECONDS).toBe(1800);
+    expect(env.REFRESH_TOKEN_TTL_DAYS).toBe(7);
+  });
 });

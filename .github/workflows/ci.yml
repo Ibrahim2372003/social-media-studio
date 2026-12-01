@@ -11,6 +11,22 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: studio
+          POSTGRES_PASSWORD: ci_local_only_password
+          POSTGRES_DB: studio
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U studio -d studio"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://studio:ci_local_only_password@localhost:5432/studio
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,6 +34,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # Apply migrations to a clean database, then run the full suite
+      # (the database-backed auth e2e tests use the same DATABASE_URL).
+      - run: npm run db:deploy
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
