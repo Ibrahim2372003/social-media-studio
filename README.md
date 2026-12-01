@@ -2,7 +2,7 @@
 
 An AI-powered social media management platform: create campaigns, write and review posts with an AI writing assistant (Modern Standard Arabic, Egyptian Arabic, English, and mixed text), schedule them, and publish them reliably across platforms.
 
-> **Status: Phase 4 (mock platform) in review.** The API has campaigns and posts with draft history on Prisma/PostgreSQL, and JWT auth with refresh-token rotation. `apps/mock-platform` now provides a deterministic fake social platform for publishing development. Scheduling, the publishing engine and AI are not implemented yet.
+> **Status: Phase 5 (publishing engine) in review.** The API has campaigns and posts with draft history on Prisma/PostgreSQL, JWT auth with refresh-token rotation, and a publishing engine with idempotency, per-destination deliveries, retries and reconciliation against the deterministic `apps/mock-platform`. Scheduling, the worker and AI are not implemented yet.
 
 ## Goals
 
@@ -56,6 +56,18 @@ Check the API: `curl http://localhost:3000/health` returns `{"status":"ok",...}`
 ## Mock platform (Phase 4)
 
 A standalone fake social platform for developing and testing publishing without real social accounts. Build and run it with `npm run dev:mock`, then publish against `http://localhost:4100/v1/posts` with the `dev-mock-token` bearer token. It supports deterministic failure scenarios (rate limits with `Retry-After`, temporary and permanent failures, delays, ambiguous outcomes), idempotency-key deduplication, status lookup and HMAC-signed `post.published` webhooks. The full contract and scenario list: [docs/mock-platform.md](docs/mock-platform.md).
+
+## Publishing engine (Phase 5)
+
+`POST /posts/:id/publish` (with an `Idempotency-Key` header) publishes the post's current version to its target platforms: one **delivery** per destination, each with its own state machine, persisted attempts and platform idempotency key. Transient errors and rate limits wait in `RETRY_WAITING` (honoring `Retry-After`, bounded backoff with jitter), permanent errors fail, and ambiguous outcomes go to `RECONCILIATION_REQUIRED`, where an idempotent retry with the same key resolves them instead of risking a duplicate post. API idempotency keys are stored per user with a request hash: replays return the original response, changed payloads get a 409, and concurrent duplicates are safe. Details: [docs/publishing.md](docs/publishing.md).
+
+| Endpoint                         | Purpose                                             |
+| -------------------------------- | --------------------------------------------------- |
+| `POST /posts/:id/publish`        | Publish the current version to all target platforms |
+| `GET /posts/:id/deliveries`      | List a post's deliveries                            |
+| `GET /deliveries/:id`            | One delivery with its attempt history               |
+| `POST /deliveries/:id/retry`     | Run the next attempt now                            |
+| `POST /deliveries/:id/reconcile` | Resolve an ambiguous outcome idempotently           |
 
 ## Auth API (Phase 2)
 
