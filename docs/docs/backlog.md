@@ -12,12 +12,12 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 6. GitHub Actions: install, lint, typecheck, test.
 7. README setup instructions. Docker Compose startup could not be verified in the authoring sandbox (no Docker daemon); verify locally.
 
-## Next: Phase 2, Database and auth
+## Phase 2, Database and auth (implemented, in review)
 
-- Prisma init, User and RefreshToken models, first migration.
-- Register, login, refresh (rotation with reuse detection), logout.
-- Password hashing, ownership guard pattern, seed script.
-- Tests: auth boundaries, token rotation, clean-database migration.
+- Prisma init at the repo root (`prisma/`), User and RefreshToken models, first committed migration.
+- Register, login, refresh (rotation with reuse detection revoking the token family), logout.
+- Password hashing with argon2, `JwtAuthGuard` + `CurrentUser` ownership pattern (`GET /auth/me`), seed script.
+- Tests: auth boundaries and token rotation (unit, mocked Prisma) plus database-backed e2e; CI applies the migrations to a clean PostgreSQL service before running the suite.
 
 ## Phases 3-10
 
@@ -28,4 +28,3 @@ Tracked at the roadmap level in the master plan. Detailed tasks will be added he
 - Rich-text editor evaluation (before Phase 9).
 - Real AI provider: access, pricing, privacy, Arabic quality (before Phase 8).
 - Scheduling recovery strategy details (Phase 6).
-- Password hashing library choice, argon2 vs bcrypt (Phase 2).
