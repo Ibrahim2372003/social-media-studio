@@ -19,7 +19,17 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - Password hashing with argon2, `JwtAuthGuard` + `CurrentUser` ownership pattern (`GET /auth/me`), seed script.
 - Tests: auth boundaries and token rotation (unit, mocked Prisma) plus database-backed e2e; CI applies the migrations to a clean PostgreSQL service before running the suite.
 
-## Phases 3-10
+## Phase 3, Campaigns and posts (implemented, in review)
+
+- Prisma models `Campaign`, `Post`, `PostVersion` with enums for status, platform and version source; second migration.
+- Campaign CRUD with status filter, name search and pagination. Deleting a campaign keeps its posts.
+- Post CRUD, `DRAFT / READY / SCHEDULED / ARCHIVED` states with a transition table, target platforms, scheduling input (future `scheduledAt`).
+- Readiness rules when a post leaves DRAFT: non-empty content, at least one platform, per-platform character limits.
+- Draft history: every content change appends an immutable `PostVersion`; restore appends a `RESTORED` version.
+- AI-editing contract: `baseVersionId` on edit returns 409 if the post moved on. See [ai-editing-contract.md](ai-editing-contract.md).
+- Tests: rule unit tests plus database-backed e2e (ownership, filters, pagination, status flow, history). API tests now run in band because suites share one database.
+
+## Phases 4-10
 
 Tracked at the roadmap level in the master plan. Detailed tasks will be added here when each phase starts.
 
