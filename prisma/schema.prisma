@@ -54,6 +54,7 @@ enum Platform {
   LINKEDIN
   FACEBOOK
   INSTAGRAM
+  TELEGRAM
 }
 
 enum PostVersionSource {
