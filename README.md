@@ -2,7 +2,7 @@
 
 An AI-powered social media management platform: create campaigns, write and review posts with an AI writing assistant (Modern Standard Arabic, Egyptian Arabic, English, and mixed text), schedule them, and publish them reliably across platforms.
 
-> **Status: Phase 7 (Telegram adapter) in review.** The API has campaigns and posts with draft history on Prisma/PostgreSQL, JWT auth with refresh-token rotation, and a publishing engine with idempotency, per-destination deliveries, retries and reconciliation against the deterministic `apps/mock-platform`. A separate worker process (BullMQ on Redis) publishes scheduled posts, runs delayed retries and recovers after crashes. Telegram is the first real publishing destination (bot token via environment, see [docs/telegram.md](docs/telegram.md)); the other platforms still use the mock. The product UI and AI are not implemented yet.
+> **Status: Phase 8 (AI writing assistant) in review.** The API has campaigns and posts with draft history on Prisma/PostgreSQL, JWT auth with refresh-token rotation, and a publishing engine with idempotency, per-destination deliveries, retries and reconciliation against the deterministic `apps/mock-platform`. A separate worker process (BullMQ on Redis) publishes scheduled posts, runs delayed retries and recovers after crashes. Telegram is the first real publishing destination (bot token via environment, see [docs/telegram.md](docs/telegram.md)); the other platforms still use the mock. An AI writing assistant API (correct, improve, review, explain, alternatives, adapt) runs on an offline mock provider, see [docs/ai-assistant.md](docs/ai-assistant.md). The product UI and a real AI provider are not implemented yet.
 
 ## Goals
 
@@ -52,6 +52,27 @@ npm run dev:web            # in a second terminal
 ```
 
 Check the API: `curl http://localhost:3000/health` returns `{"status":"ok",...}`. Swagger UI is at <http://localhost:3000/docs>. The web app proxies `/api/*` to the API during development.
+
+## Telegram publishing setup
+
+The token and chat id live only in your local `.env`, which is git-ignored. Never commit them or paste them in an issue, PR or chat.
+
+```bash
+cp .env.example .env     # skip if you already have a .env
+```
+
+Open `.env` and add these two lines (the template has them commented out):
+
+```text
+TELEGRAM_BOT_TOKEN=<the token from BotFather>
+TELEGRAM_CHAT_ID=@socialmediastudio
+```
+
+Set them for both the API and the worker (both read the same `.env`), restart both, then add `TELEGRAM` to a post's `targetPlatforms`. The bot must be an administrator of the channel with permission to post. A token that was shared in a chat should be treated as exposed: send `/revoke` to `@BotFather` and put the new token in `.env`. More in [docs/telegram.md](docs/telegram.md).
+
+## AI writing assistant (Phase 8)
+
+`POST /posts/:id/ai` returns a suggestion for a saved draft and never changes the post. The user accepts through `PATCH /posts/:id` with `source: "AI_ACCEPTED"`. It needs no key: `AI_PROVIDER=mock` is the only provider and the default. Details in [docs/ai-assistant.md](docs/ai-assistant.md).
 
 ## Mock platform (Phase 4)
 
@@ -133,6 +154,8 @@ The worker is an entrypoint of `apps/api` (`src/worker`), so it shares Prisma an
 - [Architecture](docs/architecture.md)
 - [Data model proposal](docs/data-model.md)
 - [Implementation backlog](docs/backlog.md)
+- [Telegram adapter](docs/telegram.md)
+- [AI writing assistant](docs/ai-assistant.md)
 - [Architecture decision records](docs/decisions/)
 
 ## Roadmap
@@ -145,9 +168,9 @@ The worker is an entrypoint of `apps/api` (`src/worker`), so it shares Prisma an
 | 3     | Campaigns and posts                     | Done        |
 | 4     | Mock platform                           | Done        |
 | 5     | Publishing engine and idempotency       | Done        |
-| 6     | Scheduling and worker                   | In review   |
-| 7     | Telegram integration                    | Not started |
-| 8     | AI writing assistant                    | Not started |
+| 6     | Scheduling and worker                   | Done        |
+| 7     | Telegram integration                    | Done        |
+| 8     | AI writing assistant                    | In review   |
 | 9     | Dashboard and writing workspace         | Not started |
 | 10    | Hardening, CI, documentation            | Not started |
 

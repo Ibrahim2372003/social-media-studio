@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { LoggerModule } from 'nestjs-pino';
+import { AiModule } from './ai/ai.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { validateEnv } from './config/env.validation.js';
 import { CampaignsModule } from './campaigns/campaigns.module.js';
@@ -17,6 +18,7 @@ import { PublishingModule } from './publishing/publishing.module.js';
     CampaignsModule,
     PostsModule,
     PublishingModule,
+    AiModule,
     LoggerModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
