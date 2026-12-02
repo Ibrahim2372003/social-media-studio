@@ -124,6 +124,23 @@ export class DeliveryScheduler {
     });
     let recovered = 0;
     for (const delivery of stuck) {
+      // Claim the delivery atomically before touching its attempts: only the
+      // sweeper that extends the expired lease may recover it. A concurrent
+      // sweep matches nothing here once the lease is pushed into the future,
+      // so the same stuck delivery can never be recovered twice.
+      const claimLease = new Date(now.getTime() + this.executor.leaseSeconds * 1000);
+      const claim = await this.prisma.delivery.updateMany({
+        where: {
+          id: delivery.id,
+          state: 'IN_PROGRESS',
+          OR: [
+            { leaseExpiresAt: { lt: now } },
+            { leaseExpiresAt: null, updatedAt: { lt: staleBefore } },
+          ],
+        },
+        data: { leaseExpiresAt: claimLease },
+      });
+      if (claim.count === 0) continue;
       const attempts = await this.prisma.publishAttempt.count({
         where: { deliveryId: delivery.id },
       });
