@@ -66,6 +66,22 @@ export class EnvironmentVariables {
   @IsString()
   TELEGRAM_API_BASE_URL?: string;
 
+  /** Writing provider for AI suggestions. Only the offline mock exists for now. */
+  @IsIn(['mock'])
+  AI_PROVIDER = 'mock' as const;
+
+  /** How long one AI call may take, in milliseconds. */
+  @IsInt()
+  @Min(1000)
+  @Max(120000)
+  AI_TIMEOUT_MS: number = 15000;
+
+  /** Longest post the AI assistant accepts, in characters. */
+  @IsInt()
+  @Min(100)
+  @Max(63206)
+  AI_MAX_INPUT_CHARS: number = 10000;
+
   /** Timeout for one publish call to a platform, in milliseconds. */
   @IsInt()
   @Min(100)
