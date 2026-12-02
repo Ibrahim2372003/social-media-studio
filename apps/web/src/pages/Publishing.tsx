@@ -1,0 +1,196 @@
+import { useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, type Post } from '../api';
+import {
+  formatDateTime,
+  NEXT_STATUSES,
+  newIdempotencyKey,
+  PLATFORM_LABELS,
+  toLocalInput,
+} from '../lib';
+import { Badge, btnGhost, btnPrimary, ErrorBox, inputCls, Spinner } from '../ui';
+
+export function Publishing({
+  post,
+  dirty,
+  onChange,
+}: {
+  post: Post;
+  dirty: boolean;
+  onChange: (p?: Post) => void;
+}) {
+  const qc = useQueryClient();
+  const [when, setWhen] = useState(toLocalInput(post.scheduledAt));
+  const keyRef = useRef<{ versionId: string; key: string } | null>(null);
+  const versionId = post.currentVersion?.id ?? '';
+
+  const deliveries = useQuery({
+    queryKey: ['deliveries', post.id],
+    queryFn: () => api.listDeliveries(post.id),
+    refetchInterval: (q) =>
+      q.state.data?.some(
+        (d) => d.state === 'PENDING' || d.state === 'IN_PROGRESS' || d.state === 'RETRY_WAITING',
+      )
+        ? 5000
+        : false,
+  });
+
+  const status = useMutation({
+    mutationFn: (body: { status: Post['status']; scheduledAt?: string }) =>
+      api.changeStatus(post.id, body),
+    onSuccess: onChange,
+  });
+  const publish = useMutation({
+    mutationFn: () => {
+      // One key per version: pressing the button again after a network error replays the same request.
+      if (keyRef.current?.versionId !== versionId)
+        keyRef.current = { versionId, key: newIdempotencyKey() };
+      return api.publish(post.id, keyRef.current.key);
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['deliveries', post.id] });
+    },
+  });
+  const fix = useMutation({
+    mutationFn: (a: { id: string; kind: 'retry' | 'reconcile' }) =>
+      a.kind === 'retry' ? api.retryDelivery(a.id) : api.reconcileDelivery(a.id),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ['deliveries', post.id] }),
+  });
+
+  const next = NEXT_STATUSES[post.status];
+  const canPublish = (post.status === 'READY' || post.status === 'SCHEDULED') && !dirty;
+  const label: Record<Post['status'], string> = {
+    DRAFT: 'Back to draft',
+    READY: 'Mark ready',
+    SCHEDULED: 'Schedule',
+    ARCHIVED: 'Archive',
+  };
+
+  return (
+    <section
+      className="rounded-xl bg-white p-4 ring-1 ring-slate-200"
+      aria-label="Scheduling and publication"
+    >
+      <h2 className="mb-2 font-medium">Scheduling and publication</h2>
+      {dirty && (
+        <p className="mb-2 text-xs text-slate-500">
+          Save your changes before changing status or publishing.
+        </p>
+      )}
+      {post.status === 'SCHEDULED' && post.scheduledAt && (
+        <p className="mb-2 text-sm text-indigo-700">
+          Scheduled for {formatDateTime(post.scheduledAt)}
+        </p>
+      )}
+      <div className="flex flex-wrap items-end gap-2">
+        {next
+          .filter((s) => s !== 'SCHEDULED')
+          .map((s) => (
+            <button
+              key={s}
+              type="button"
+              className={btnGhost}
+              disabled={dirty || status.isPending}
+              onClick={() => status.mutate({ status: s })}
+            >
+              {label[s]}
+            </button>
+          ))}
+        {next.includes('SCHEDULED') && (
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="text-xs text-slate-500">
+              Publish at
+              <input
+                type="datetime-local"
+                className={`${inputCls} mt-1 w-auto`}
+                value={when}
+                onChange={(e) => setWhen(e.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className={btnGhost}
+              disabled={dirty || !when || status.isPending}
+              onClick={() =>
+                status.mutate({ status: 'SCHEDULED', scheduledAt: new Date(when).toISOString() })
+              }
+            >
+              Schedule
+            </button>
+          </div>
+        )}
+        <button
+          type="button"
+          className={`${btnPrimary} ms-auto`}
+          disabled={!canPublish || publish.isPending}
+          onClick={() => publish.mutate()}
+        >
+          {publish.isPending ? 'Publishing…' : 'Publish now'}
+        </button>
+      </div>
+      {status.isError && (
+        <div className="mt-3">
+          <ErrorBox error={status.error} />
+        </div>
+      )}
+      {publish.isError && (
+        <div className="mt-3">
+          <ErrorBox error={publish.error} />
+        </div>
+      )}
+      {fix.isError && (
+        <div className="mt-3">
+          <ErrorBox error={fix.error} />
+        </div>
+      )}
+
+      <h3 className="mb-2 mt-4 text-sm font-medium">Publication status</h3>
+      {deliveries.isPending && <Spinner />}
+      {deliveries.isError && (
+        <ErrorBox error={deliveries.error} onRetry={() => void deliveries.refetch()} />
+      )}
+      {deliveries.isSuccess && deliveries.data.length === 0 && (
+        <p className="text-sm text-slate-500">Not published yet.</p>
+      )}
+      {deliveries.isSuccess && deliveries.data.length > 0 && (
+        <ul className="divide-y divide-slate-100">
+          {deliveries.data.map((d) => (
+            <li key={d.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+              <span className="w-24 font-medium">{PLATFORM_LABELS[d.platform]}</span>
+              <Badge value={d.state} />
+              <span className="text-xs text-slate-500">
+                {d.attemptCount} attempt{d.attemptCount === 1 ? '' : 's'}
+                {d.nextRetryAt && d.state === 'RETRY_WAITING'
+                  ? ` · next ${formatDateTime(d.nextRetryAt)}`
+                  : ''}
+              </span>
+              {d.lastError && d.state !== 'PUBLISHED' && (
+                <span className="basis-full text-xs text-red-700">{d.lastError}</span>
+              )}
+              {(d.state === 'RETRY_WAITING' || d.state === 'FAILED') && (
+                <button
+                  type="button"
+                  className={`${btnGhost} ms-auto py-1`}
+                  disabled={fix.isPending}
+                  onClick={() => fix.mutate({ id: d.id, kind: 'retry' })}
+                >
+                  Retry now
+                </button>
+              )}
+              {d.state === 'RECONCILIATION_REQUIRED' && (
+                <button
+                  type="button"
+                  className={`${btnGhost} ms-auto py-1`}
+                  disabled={fix.isPending}
+                  onClick={() => fix.mutate({ id: d.id, kind: 'reconcile' })}
+                >
+                  Check outcome
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
