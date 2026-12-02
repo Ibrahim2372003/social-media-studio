@@ -1,4 +1,9 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Post, PostVersion, Prisma } from '@prisma/client';
 import { Page, pageArgs } from '../common/pagination.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -84,6 +89,9 @@ export class PostsService {
         `A ${post.status} post cannot be edited. Move it back to DRAFT first.`,
       );
     }
+    if (dto.source === 'AI_ACCEPTED' && !dto.baseVersionId) {
+      throw new BadRequestException('baseVersionId is required when accepting an AI suggestion.');
+    }
     const current = post.versions[0]!;
     if (dto.baseVersionId && dto.baseVersionId !== current.id) {
       throw new ConflictException({
@@ -106,7 +114,7 @@ export class PostsService {
         create: {
           number: current.number + 1,
           content: dto.content!,
-          source: 'USER',
+          source: dto.source ?? 'USER',
           parentVersionId: current.id,
         },
       };
