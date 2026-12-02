@@ -6,6 +6,7 @@ import {
   IsArray,
   IsDate,
   IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   IsUUID,
@@ -45,6 +46,14 @@ export class UpdatePostDto {
   @IsOptional()
   @IsUUID()
   baseVersionId?: string;
+
+  /**
+   * Where the new content came from. `AI_ACCEPTED` records that the user
+   * accepted an AI suggestion and requires `baseVersionId`.
+   */
+  @IsOptional()
+  @IsIn(['USER', 'AI_ACCEPTED'])
+  source?: 'USER' | 'AI_ACCEPTED';
 
   /** Pass null to detach the post from its campaign. */
   @IsOptional()
