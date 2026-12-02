@@ -58,7 +58,16 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - Fourth migration (`Delivery.leaseExpiresAt` and indexes). CI gains a Redis service.
 - Tests: database-backed worker e2e (scheduling, duplicate jobs, retries, recovery) plus a Redis-backed BullMQ suite. Details in [worker.md](worker.md).
 
-## Phases 7-10
+## Phase 7, Telegram adapter (implemented, in review)
+
+- `TelegramPublisher` for the Bot API `sendMessage`, registered for the new `TELEGRAM` platform. Other platforms stay on the mock adapter.
+- Fifth migration adds `TELEGRAM` to the `Platform` enum. Character limit 4096.
+- Credentials come from `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` only. Missing credentials give a permanent `NOT_CONFIGURED` failure, never a silent mock. The token is redacted from stored errors.
+- Honest classification: 429 with `retry_after` is rate limited, 4xx is permanent, 5xx and timeouts are ambiguous (Telegram has no idempotency key), refused connections are transient.
+- The Bot API message id is stored as `remoteId` (`<chat id>:<message id>`).
+- Tests use a local HTTP stub and need no credentials. Details and limitations in [telegram.md](telegram.md).
+
+## Phases 8-10
 
 Tracked at the roadmap level in the master plan. Detailed tasks will be added here when each phase starts.
 

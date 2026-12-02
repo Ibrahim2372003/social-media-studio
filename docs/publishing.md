@@ -56,7 +56,7 @@ interface (master plan 9.1): `publish(request)` returns a normalized
 `MockPlatformPublisher`, talks HTTP to `apps/mock-platform` exactly the way
 a real platform adapter will. A `PublisherRegistry` maps each target
 platform to its publisher; real adapters join the registry later without
-touching the engine.
+touching the engine. `TelegramPublisher` is the first real one ([telegram.md](telegram.md)).
 
 Classification policy in the mock adapter: 2xx with a post id is published
 (a 200 is the platform deduplicating a retry); 429 is rate-limited and

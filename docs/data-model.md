@@ -43,5 +43,5 @@ Post 1--* AIWritingSession 1--* AISuggestion
 ## Phase 3 notes
 
 - A post's current version is the `PostVersion` with the highest `number` (no pointer column, so there is no circular reference). Versions are never edited or deleted except with the post.
-- `Post.targetPlatforms` is a PostgreSQL enum array (`X`, `LINKEDIN`, `FACEBOOK`, `INSTAGRAM`). `SocialAccount` arrives in Phase 4-5.
+- `Post.targetPlatforms` is a PostgreSQL enum array (`X`, `LINKEDIN`, `FACEBOOK`, `INSTAGRAM`, `TELEGRAM`). `SocialAccount` arrives in Phase 4-5.
 - `Post.campaignId` is nullable; deleting a campaign sets it to null.
