@@ -67,11 +67,20 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - The Bot API message id is stored as `remoteId` (`<chat id>:<message id>`).
 - Tests use a local HTTP stub and need no credentials. Details and limitations in [telegram.md](telegram.md).
 
-## Phases 8-10
+## Phase 8, AI writing assistant (implemented, in review)
+
+- `apps/api/src/ai`: `AIWritingProvider` interface, `MockAIProvider` (deterministic, offline) and a strict schema validator for every provider response.
+- `POST /posts/:id/ai` with operations `CORRECT`, `IMPROVE`, `REVIEW`, `EXPLAIN`, `ALTERNATIVES` and `ADAPT`. Works on the saved draft, returns a suggestion tied to `baseVersionId`, stores nothing.
+- Approval workflow kept: a suggestion becomes content only through `PATCH /posts/:id` with `source: AI_ACCEPTED` and `baseVersionId`; stale bases get 409.
+- Versioned prompt templates (`writing-v1`), timeout (`AI_TIMEOUT_MS`), input limit (`AI_MAX_INPUT_CHARS`), error mapping (502, 504) and no provider detail in client errors.
+- Arabic, English and mixed-text test cases. No migration.
+- Real provider still undecided; evaluation criteria are in [ai-assistant.md](ai-assistant.md).
+
+## Phases 9-10
 
 Tracked at the roadmap level in the master plan. Detailed tasks will be added here when each phase starts.
 
 ## Open decisions to resolve before their phase
 
 - Rich-text editor evaluation (before Phase 9).
-- Real AI provider: access, pricing, privacy, Arabic quality (before Phase 8).
+- Real AI provider: access, pricing, privacy, Arabic quality (still open after Phase 8; criteria in ai-assistant.md).
