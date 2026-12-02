@@ -7,6 +7,7 @@ export const PLATFORM_CHAR_LIMITS: Record<Platform, number> = {
   LINKEDIN: 3000,
   FACEBOOK: 63206,
   INSTAGRAM: 2200,
+  TELEGRAM: 4096,
 };
 
 /** Hard cap on stored content, whatever the platforms. */
