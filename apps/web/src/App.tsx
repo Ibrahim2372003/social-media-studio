@@ -1,24 +1,84 @@
-import { useQuery } from '@tanstack/react-query';
-import { fetchHealth } from './api';
+import { useEffect, useState } from 'react';
+import { AuthGate, useSession } from './auth';
+import { parseRoute } from './lib';
+import { Analytics } from './pages/Analytics';
+import { Campaigns } from './pages/Campaigns';
+import { Posts } from './pages/Posts';
+import { Workspace } from './pages/Workspace';
+import { btnGhost } from './ui';
 
-export function App() {
-  const health = useQuery({ queryKey: ['health'], queryFn: fetchHealth, retry: false });
+const NAV = [
+  { href: '#/posts', name: 'posts', label: 'Posts' },
+  { href: '#/campaigns', name: 'campaigns', label: 'Campaigns' },
+  { href: '#/analytics', name: 'analytics', label: 'Analytics' },
+];
+
+function useHashRoute() {
+  const [hash, setHash] = useState(window.location.hash);
+  useEffect(() => {
+    const onChange = () => setHash(window.location.hash);
+    window.addEventListener('hashchange', onChange);
+    return () => window.removeEventListener('hashchange', onChange);
+  }, []);
+  return parseRoute(hash);
+}
+
+function Shell() {
+  const { user, logout } = useSession();
+  const route = useHashRoute();
+  const active =
+    route.name === 'workspace' ? 'posts' : route.name === 'home' ? 'posts' : route.name;
 
   return (
-    <main className="mx-auto max-w-2xl px-4 py-10">
-      <h1 className="text-2xl font-semibold">Social Media Studio</h1>
-      <p className="mt-2 text-slate-600">Phase 1 foundation. No product features yet.</p>
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+          <a href="#/posts" className="font-semibold">
+            Social Media Studio
+          </a>
+          <nav aria-label="Main" className="flex gap-1 text-sm">
+            {NAV.map((item) => (
+              <a
+                key={item.name}
+                href={item.href}
+                aria-current={active === item.name ? 'page' : undefined}
+                className={`rounded-lg px-3 py-1.5 ${
+                  active === item.name
+                    ? 'bg-indigo-50 font-medium text-indigo-700'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {item.label}
+              </a>
+            ))}
+          </nav>
+          <div className="ms-auto flex items-center gap-3 text-sm text-slate-500">
+            <span className="hidden sm:inline">{user.name ?? user.email}</span>
+            <button type="button" className={btnGhost} onClick={() => void logout()}>
+              Sign out
+            </button>
+          </div>
+        </div>
+      </header>
+      <main className="mx-auto max-w-6xl px-4 py-6">
+        {route.name === 'workspace' && route.id ? (
+          <Workspace postId={route.id} />
+        ) : route.name === 'campaigns' ? (
+          <Campaigns />
+        ) : route.name === 'analytics' ? (
+          <Analytics />
+        ) : (
+          <Posts />
+        )}
+      </main>
+    </div>
+  );
+}
 
-      <section aria-labelledby="api-status" className="mt-8 rounded-lg border border-slate-200 p-4">
-        <h2 id="api-status" className="font-medium">
-          API status
-        </h2>
-        <p role="status" className="mt-2">
-          {health.isPending && 'Checking…'}
-          {health.isError && 'API unreachable. Is it running on port 3000?'}
-          {health.isSuccess && `API is ${health.data.status}.`}
-        </p>
-      </section>
-    </main>
+export function App() {
+  return (
+    <AuthGate>
+      <Shell />
+    </AuthGate>
   );
 }
