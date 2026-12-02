@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+import type { Post } from './api';
+import {
+  computeAnalytics,
+  limitStatuses,
+  parseRoute,
+  postTitle,
+  textDirection,
+  toLocalInput,
+  wordDiff,
+} from './lib';
+
+function post(over: Partial<Post> & { content?: string }): Post {
+  const { content = 'hello', ...rest } = over;
+  return {
+    id: 'p1',
+    campaignId: null,
+    status: 'DRAFT',
+    targetPlatforms: [],
+    scheduledAt: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    currentVersion: {
+      id: 'v1',
+      postId: 'p1',
+      number: 1,
+      content,
+      source: 'USER',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    },
+    ...rest,
+  };
+}
+
+describe('textDirection', () => {
+  it('detects Arabic, English, mixed and neither', () => {
+    expect(textDirection('مرحبا بالعالم')).toBe('rtl');
+    expect(textDirection('Hello world')).toBe('ltr');
+    expect(textDirection('أطلقنا Social Media Studio اليوم')).toBe('mixed');
+    expect(textDirection('123 !!!')).toBe('none');
+  });
+});
+
+describe('limitStatuses', () => {
+  it('flags only the platforms whose limit is exceeded', () => {
+    const text = 'a'.repeat(300);
+    const result = limitStatuses(text, ['X', 'LINKEDIN']);
+    expect(result.find((r) => r.platform === 'X')).toMatchObject({ limit: 280, over: true });
+    expect(result.find((r) => r.platform === 'LINKEDIN')?.over).toBe(false);
+  });
+});
+
+describe('wordDiff', () => {
+  it('marks additions and removals and keeps unchanged words', () => {
+    const parts = wordDiff('the cat sat', 'the dog sat');
+    expect(parts.filter((p) => p.kind === 'remove').map((p) => p.text.trim())).toEqual(['cat']);
+    expect(parts.filter((p) => p.kind === 'add').map((p) => p.text.trim())).toEqual(['dog']);
+    expect(parts.map((p) => p.text).join('')).toContain('the');
+  });
+
+  it('rebuilds both texts from the parts', () => {
+    const before = 'مرحبا  بالعالم   اليوم';
+    const after = 'مرحبا بالعالم الجديد';
+    const parts = wordDiff(before, after);
+    const rebuiltBefore = parts
+      .filter((p) => p.kind !== 'add')
+      .map((p) => p.text)
+      .join('');
+    const rebuiltAfter = parts
+      .filter((p) => p.kind !== 'remove')
+      .map((p) => p.text)
+      .join('');
+    expect(rebuiltBefore.replace(/\s+/g, ' ')).toBe(before.replace(/\s+/g, ' '));
+    expect(rebuiltAfter.replace(/\s+/g, ' ')).toBe(after.replace(/\s+/g, ' '));
+  });
+
+  it('returns no changes for equal text', () => {
+    expect(wordDiff('same text', 'same text').every((p) => p.kind === 'same')).toBe(true);
+  });
+});
+
+describe('computeAnalytics', () => {
+  const now = new Date('2026-06-01T00:00:00.000Z');
+  it('counts statuses, platforms, upcoming posts and over-limit posts', () => {
+    const posts = [
+      post({
+        id: 'a',
+        status: 'SCHEDULED',
+        scheduledAt: '2026-06-03T10:00:00.000Z',
+        targetPlatforms: ['X'],
+      }),
+      post({
+        id: 'b',
+        status: 'SCHEDULED',
+        scheduledAt: '2026-06-02T10:00:00.000Z',
+        targetPlatforms: ['TELEGRAM'],
+      }),
+      post({ id: 'c', status: 'SCHEDULED', scheduledAt: '2026-05-01T10:00:00.000Z' }),
+      post({ id: 'd', status: 'DRAFT', content: 'x'.repeat(400), targetPlatforms: ['X'] }),
+      post({ id: 'e', status: 'ARCHIVED', content: 'x'.repeat(400), targetPlatforms: ['X'] }),
+    ];
+    const a = computeAnalytics(posts, now);
+    expect(a.total).toBe(5);
+    expect(a.byStatus).toMatchObject({ SCHEDULED: 3, DRAFT: 1, ARCHIVED: 1 });
+    expect(a.byPlatform.X).toBe(3);
+    expect(a.upcoming.map((p) => p.id)).toEqual(['b', 'a']);
+    expect(a.needsAttention).toBe(1);
+  });
+
+  it('handles no posts', () => {
+    expect(computeAnalytics([], now)).toMatchObject({ total: 0, averageLength: 0, upcoming: [] });
+  });
+});
+
+describe('small helpers', () => {
+  it('parses routes, ignoring a query string', () => {
+    expect(parseRoute('#/posts/abc')).toEqual({ name: 'workspace', id: 'abc' });
+    expect(parseRoute('#/posts?campaign=1')).toEqual({ name: 'posts' });
+    expect(parseRoute('#/campaigns')).toEqual({ name: 'campaigns' });
+    expect(parseRoute('')).toEqual({ name: 'home' });
+  });
+
+  it('shortens long titles and names empty drafts', () => {
+    expect(postTitle(post({ content: '   ' }))).toBe('(empty draft)');
+    expect(postTitle(post({ content: 'a'.repeat(100) })).length).toBe(81);
+  });
+
+  it('formats a local datetime input value', () => {
+    expect(toLocalInput(null)).toBe('');
+    expect(toLocalInput('2026-06-01T10:30:00.000Z')).toMatch(/^2026-06-01T\d\d:30$/);
+  });
+});
