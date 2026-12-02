@@ -48,6 +48,24 @@ export class EnvironmentVariables {
   @IsString()
   MOCK_PLATFORM_TOKEN?: string;
 
+  /**
+   * Telegram bot token from @BotFather (Phase 7). Secret: set it in the
+   * environment of the API and worker only, never in the repository.
+   */
+  @IsOptional()
+  @IsString()
+  TELEGRAM_BOT_TOKEN?: string;
+
+  /** Target chat: a numeric chat id or a public channel handle such as @my_channel. */
+  @IsOptional()
+  @IsString()
+  TELEGRAM_CHAT_ID?: string;
+
+  /** Telegram Bot API base URL. Only tests and local stubs change the default. */
+  @IsOptional()
+  @IsString()
+  TELEGRAM_API_BASE_URL?: string;
+
   /** Timeout for one publish call to a platform, in milliseconds. */
   @IsInt()
   @Min(100)
