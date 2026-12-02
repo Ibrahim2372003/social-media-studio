@@ -48,7 +48,17 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - Details in [publishing.md](publishing.md).
 - Tests: rule unit tests, adapter tests over real HTTP against a contract stub, and database-backed e2e with scripted publishers (idempotent replay, concurrency, ownership, failure classes, reconciliation, partial republish).
 
-## Phases 6-10
+## Phase 6, Scheduling and worker (implemented, in review)
+
+- Worker process (`npm run dev:worker`, `npm run start:worker --workspace @studio/api`): BullMQ on Redis, jobs carry only a delivery id. PostgreSQL stays the source of truth.
+- Scheduling workflow: a sweep turns SCHEDULED posts that are due into PENDING deliveries for the post's current version.
+- Atomic claim (`PENDING` / `RETRY_WAITING` to `IN_PROGRESS` with a lease) shared by the worker and the API, so duplicate jobs, two workers and manual retries cannot publish twice.
+- Delayed jobs for retries, `Retry-After` honored through `nextRetryAt`; a job that fires early is re-queued, never run early.
+- Restart and crash recovery: expired leases become an `AMBIGUOUS` attempt and `RETRY_WAITING`; the retry reuses the platform idempotency key. Redis loss is rebuilt from PostgreSQL by the next sweep.
+- Fourth migration (`Delivery.leaseExpiresAt` and indexes). CI gains a Redis service.
+- Tests: database-backed worker e2e (scheduling, duplicate jobs, retries, recovery) plus a Redis-backed BullMQ suite. Details in [worker.md](worker.md).
+
+## Phases 7-10
 
 Tracked at the roadmap level in the master plan. Detailed tasks will be added here when each phase starts.
 
@@ -56,4 +66,3 @@ Tracked at the roadmap level in the master plan. Detailed tasks will be added he
 
 - Rich-text editor evaluation (before Phase 9).
 - Real AI provider: access, pricing, privacy, Arabic quality (before Phase 8).
-- Scheduling recovery strategy details (Phase 6).

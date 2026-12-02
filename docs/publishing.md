@@ -31,8 +31,8 @@ Failure branches out of `IN_PROGRESS`:
 
 - `RETRY_WAITING`: transient error or rate limit. `nextRetryAt` honors the
   platform's `Retry-After` when present, otherwise bounded exponential
-  backoff with jitter (30s, 60s, 120s, ... capped at 15 minutes). Phase 6's
-  worker will run due retries; `POST /deliveries/:id/retry` runs one now.
+  backoff with jitter (30s, 60s, 120s, ... capped at 15 minutes). The Phase 6
+  worker runs due retries ([worker.md](worker.md)); `POST /deliveries/:id/retry` runs one now.
 - `FAILED`: permanent error, or the retry budget (`PUBLISH_MAX_ATTEMPTS`,
   default 5) ran out. A manual retry is still possible while budget remains.
 - `RECONCILIATION_REQUIRED`: ambiguous outcome (timeout, or a platform error
@@ -45,7 +45,7 @@ Every attempt is persisted as a `PublishAttempt` (outcome class, HTTP
 status, platform error code, summary, `Retry-After` seconds, start/finish
 timestamps), so a failed delivery explains what happened and what comes
 next. A crash between the platform call and the state write leaves a
-delivery in `IN_PROGRESS`; recovering those is worker territory (Phase 6).
+delivery in `IN_PROGRESS`; the worker recovers those ([worker.md](worker.md)).
 
 ## SocialPublisher
 

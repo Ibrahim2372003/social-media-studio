@@ -110,6 +110,7 @@ model Post {
   deliveries      Delivery[]
 
   @@index([userId, status])
+  @@index([status, scheduledAt])
   @@index([campaignId])
 }
 
@@ -149,7 +150,12 @@ model Delivery {
   /// Key sent to the platform for this delivery. Unique so a retry or a
   /// reconciliation can never create a second remote post for one delivery.
   idempotencyKey String           @unique
+  /// Earliest time the next attempt may start (retry backoff, Retry-After,
+  /// or a scheduled publish time). The worker never runs a delivery early.
   nextRetryAt    DateTime?
+  /// Set while an attempt runs. A lease that expires means the process died
+  /// mid-attempt; the worker then recovers the delivery.
+  leaseExpiresAt DateTime?
   lastError      String?
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
@@ -157,6 +163,8 @@ model Delivery {
 
   @@index([userId, state])
   @@index([postId])
+  @@index([state, nextRetryAt])
+  @@index([state, leaseExpiresAt])
 }
 
 /// One publication try of a delivery. Never edited after it finishes.

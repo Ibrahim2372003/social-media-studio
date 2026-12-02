@@ -27,7 +27,8 @@
     "db:migrate": "prisma migrate dev --schema prisma/schema.prisma",
     "db:deploy": "prisma migrate deploy --schema prisma/schema.prisma",
     "db:seed": "node prisma/seed.js",
-    "dev:mock": "npm run build --workspace @studio/mock-platform && npm run start --workspace @studio/mock-platform"
+    "dev:mock": "npm run build --workspace @studio/mock-platform && npm run start --workspace @studio/mock-platform",
+    "dev:worker": "npm run start:worker:dev --workspace @studio/api"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

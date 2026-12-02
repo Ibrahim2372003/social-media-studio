@@ -65,6 +65,29 @@ export class EnvironmentVariables {
   @Min(1)
   @Max(168)
   IDEMPOTENCY_TTL_HOURS: number = 24;
+
+  /** Redis connection string for the job queue. Required by the worker only. */
+  @IsOptional()
+  @IsString()
+  REDIS_URL?: string;
+
+  /** Jobs the worker runs in parallel. */
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  WORKER_CONCURRENCY: number = 5;
+
+  /** How often the worker sweeps PostgreSQL for due, stuck and scheduled work. */
+  @IsInt()
+  @Min(1000)
+  @Max(300000)
+  WORKER_SWEEP_INTERVAL_MS: number = 15000;
+
+  /** How long an attempt may run before the worker treats it as crashed. */
+  @IsInt()
+  @Min(30)
+  @Max(3600)
+  WORKER_LEASE_SECONDS: number = 120;
 }
 
 /**
