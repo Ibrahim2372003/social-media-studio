@@ -2,7 +2,7 @@
 
 An AI-powered social media management platform: create campaigns, write and review posts with an AI writing assistant (Modern Standard Arabic, Egyptian Arabic, English, and mixed text), schedule them, and publish them reliably across platforms.
 
-> **Status: Phase 8 (AI writing assistant) in review.** The API has campaigns and posts with draft history on Prisma/PostgreSQL, JWT auth with refresh-token rotation, and a publishing engine with idempotency, per-destination deliveries, retries and reconciliation against the deterministic `apps/mock-platform`. A separate worker process (BullMQ on Redis) publishes scheduled posts, runs delayed retries and recovers after crashes. Telegram is the first real publishing destination (bot token via environment, see [docs/telegram.md](docs/telegram.md)); the other platforms still use the mock. An AI writing assistant API (correct, improve, review, explain, alternatives, adapt) runs on an offline mock provider, see [docs/ai-assistant.md](docs/ai-assistant.md). The product UI and a real AI provider are not implemented yet.
+> **Status: Phase 10 (LinkedIn adapter) in review.** The API has campaigns and posts with draft history on Prisma/PostgreSQL, JWT auth with refresh-token rotation, and a publishing engine with idempotency, per-destination deliveries, retries and reconciliation against the deterministic `apps/mock-platform`. A separate worker process (BullMQ on Redis) publishes scheduled posts, runs delayed retries and recovers after crashes. Telegram and LinkedIn are real publishing destinations (credentials via environment, see [docs/telegram.md](docs/telegram.md) and [docs/linkedin.md](docs/linkedin.md)); the other platforms still use the mock. An AI writing assistant API (correct, improve, review, explain, alternatives, adapt) runs on an offline mock provider, see [docs/ai-assistant.md](docs/ai-assistant.md). The dashboard with the writing workspace is in [docs/dashboard.md](docs/dashboard.md). A real AI provider is not implemented yet.
 
 ## Goals
 
@@ -69,6 +69,16 @@ TELEGRAM_CHAT_ID=@socialmediastudio
 ```
 
 Set them for both the API and the worker (both read the same `.env`), restart both, then add `TELEGRAM` to a post's `targetPlatforms`. The bot must be an administrator of the channel with permission to post. A token that was shared in a chat should be treated as exposed: send `/revoke` to `@BotFather` and put the new token in `.env`. More in [docs/telegram.md](docs/telegram.md).
+
+## LinkedIn publishing setup
+
+LinkedIn publishes as one LinkedIn member through the free "Share on LinkedIn" product: create a developer app, add the product, generate a token with the `w_member_social` scope, and put it in `.env`:
+
+```text
+LINKEDIN_ACCESS_TOKEN=<the token>
+```
+
+Set it for both the API and the worker, restart both, then add `LINKEDIN` to a post's `targetPlatforms`. Tokens expire after about 60 days and renewal is a manual step. Full setup, author resolution and limitations: [docs/linkedin.md](docs/linkedin.md).
 
 ## AI writing assistant (Phase 8)
 
@@ -160,6 +170,7 @@ The worker is an entrypoint of `apps/api` (`src/worker`), so it shares Prisma an
 - [Implementation backlog](docs/backlog.md)
 - [Dashboard and writing workspace](docs/dashboard.md)
 - [Telegram adapter](docs/telegram.md)
+- [LinkedIn adapter](docs/linkedin.md)
 - [AI writing assistant](docs/ai-assistant.md)
 - [Architecture decision records](docs/decisions/)
 
@@ -176,8 +187,9 @@ The worker is an entrypoint of `apps/api` (`src/worker`), so it shares Prisma an
 | 6     | Scheduling and worker                   | Done        |
 | 7     | Telegram integration                    | Done        |
 | 8     | AI writing assistant                    | Done        |
-| 9     | Dashboard and writing workspace         | In review   |
-| 10    | Hardening, CI, documentation            | Not started |
+| 9     | Dashboard and writing workspace         | Done        |
+| 10    | LinkedIn integration                    | In review   |
+| 11    | Hardening, CI, documentation            | Not started |
 
 ## License
 

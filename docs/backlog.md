@@ -85,9 +85,18 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - Loading, error and empty states everywhere. Basic analytics computed in the browser.
 - Details and limits in [dashboard.md](dashboard.md).
 
-## Phase 10
+## Phase 10, LinkedIn adapter (implemented, in review)
 
-Tracked at the roadmap level in the master plan. Detailed tasks will be added here when the phase starts.
+- `LinkedInPublisher` for the free Share API (`POST /v2/ugcPosts`), registered for the `LINKEDIN` platform. X, Facebook and Instagram stay on the mock adapter. No migration.
+- Credentials come from `LINKEDIN_ACCESS_TOKEN` only, plus optional `LINKEDIN_AUTHOR_URN` and `LINKEDIN_VISIBILITY`. Without a token, deliveries fail with the permanent `NOT_CONFIGURED` error, never a silent mock. The token is redacted from stored errors.
+- The author is the configured URN, or the token's own member resolved through `/v2/userinfo` (OpenID) with a `/v2/me` fallback. Character limit 3000.
+- Honest classification: 201 with `X-RestLi-Id` is published (share URN stored as `remoteId`), 429 with `Retry-After` is rate limited, 401/403 is permanent (renew the token, never retry), other 4xx are permanent, 5xx and timeouts are ambiguous (LinkedIn has no idempotency key), refused connections are transient.
+- Member tokens expire after about 60 days; renewal is a documented manual step.
+- Tests use a local HTTP stub and need no credentials. Details and limitations in [linkedin.md](linkedin.md).
+
+## Phase 11
+
+Hardening, CI and documentation. Detailed tasks will be added here when the phase starts.
 
 ## Open decisions to resolve before their phase
 

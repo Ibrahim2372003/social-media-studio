@@ -1,0 +1,269 @@
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Platform } from '@prisma/client';
+import { PublishOutcome, PublishRequest, SocialPublisher } from './publisher.js';
+
+export const LINKEDIN_DEFAULT_API_URL = 'https://api.linkedin.com';
+/** Member posts accept up to 3000 characters (mirrors PLATFORM_CHAR_LIMITS). */
+export const LINKEDIN_MAX_POST_LENGTH = 3000;
+
+type LinkedInVisibility = 'PUBLIC' | 'CONNECTIONS';
+
+/** Error codes that prove the request never reached LinkedIn. */
+const NOT_SENT_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']);
+
+interface UgcPostBody {
+  author: string;
+  lifecycleState: 'PUBLISHED';
+  specificContent: {
+    'com.linkedin.ugc.ShareContent': {
+      shareCommentary: { text: string };
+      shareMediaCategory: 'NONE';
+    };
+  };
+  visibility: { 'com.linkedin.ugc.MemberNetworkVisibility': LinkedInVisibility };
+}
+
+/**
+ * SocialPublisher for the LinkedIn Share API (`POST /v2/ugcPosts`), the free
+ * "Share on LinkedIn" product. It publishes a text-only member post with the
+ * access token of one LinkedIn member.
+ *
+ * LinkedIn has no idempotency key and a created share cannot be looked up by
+ * a client supplied key, so the engine's "resend with the same key" cannot
+ * deduplicate here. The classification therefore never guesses:
+ * - 201 with an `X-RestLi-Id` header -> PUBLISHED, remote id is that share URN.
+ * - 429 -> RATE_LIMITED, honoring the `Retry-After` header when present.
+ * - 401 and 403 -> PERMANENT_ERROR (expired or revoked token, missing
+ *   `w_member_social` scope). Renewing the token is a manual step, never a retry.
+ * - 400, 404, 422 and other 4xx -> PERMANENT_ERROR (payload rejected).
+ * - 5xx, timeouts and unclear network failures -> AMBIGUOUS, because the share
+ *   may already exist. The delivery stops in RECONCILIATION_REQUIRED and a
+ *   person checks the LinkedIn profile first.
+ * - Failures that prove nothing was sent (connection refused, DNS) -> TRANSIENT_ERROR.
+ *
+ * The access token is a secret: it is only read from configuration and is
+ * removed from every message this adapter returns.
+ */
+@Injectable()
+export class LinkedInPublisher implements SocialPublisher {
+  readonly platform: Platform = 'LINKEDIN';
+  private readonly token: string | undefined;
+  private readonly authorUrn: string | undefined;
+  private readonly baseUrl: string;
+  private readonly visibility: LinkedInVisibility;
+  private readonly timeoutMs: number;
+
+  constructor(config: ConfigService) {
+    this.token = config.get<string>('LINKEDIN_ACCESS_TOKEN') || undefined;
+    this.authorUrn = config.get<string>('LINKEDIN_AUTHOR_URN') || undefined;
+    this.baseUrl = (
+      config.get<string>('LINKEDIN_API_BASE_URL') ?? LINKEDIN_DEFAULT_API_URL
+    ).replace(/\/$/, '');
+    const visibility = config.get<string>('LINKEDIN_VISIBILITY') ?? 'PUBLIC';
+    this.visibility = visibility === 'CONNECTIONS' ? 'CONNECTIONS' : 'PUBLIC';
+    this.timeoutMs = config.get<number>('PUBLISH_TIMEOUT_MS') ?? 5000;
+  }
+
+  get configured(): boolean {
+    return Boolean(this.token);
+  }
+
+  async publish(request: PublishRequest): Promise<PublishOutcome> {
+    const token = this.token;
+    if (!token) {
+      return {
+        kind: 'PERMANENT_ERROR',
+        message: 'LinkedIn is not configured: set LINKEDIN_ACCESS_TOKEN (see docs/linkedin.md).',
+        httpStatus: 0,
+        errorCode: 'NOT_CONFIGURED',
+      };
+    }
+    const text = request.content;
+    if (text.trim().length === 0) {
+      return {
+        kind: 'PERMANENT_ERROR',
+        message: 'LinkedIn does not accept an empty post.',
+        httpStatus: 0,
+        errorCode: 'EMPTY_POST',
+      };
+    }
+    if (text.length > LINKEDIN_MAX_POST_LENGTH) {
+      return {
+        kind: 'PERMANENT_ERROR',
+        message: `LinkedIn posts are limited to ${LINKEDIN_MAX_POST_LENGTH} characters; this one has ${text.length}.`,
+        httpStatus: 0,
+        errorCode: 'POST_TOO_LONG',
+      };
+    }
+
+    const author = await this.resolveAuthorUrn(token);
+    if (typeof author !== 'string') {
+      return author;
+    }
+
+    const body: UgcPostBody = {
+      author,
+      lifecycleState: 'PUBLISHED',
+      specificContent: {
+        'com.linkedin.ugc.ShareContent': {
+          shareCommentary: { text },
+          shareMediaCategory: 'NONE',
+        },
+      },
+      visibility: { 'com.linkedin.ugc.MemberNetworkVisibility': this.visibility },
+    };
+
+    let response: Response;
+    try {
+      response = await fetch(`${this.baseUrl}/v2/ugcPosts`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+          'x-restli-protocol-version': '2.0.0',
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+    } catch (error) {
+      return this.networkOutcome(error, token);
+    }
+
+    const status = response.status;
+    const detail = await this.errorDetail(response, token);
+
+    if (status === 201) {
+      const shareId = response.headers.get('x-restli-id');
+      if (shareId) {
+        return { kind: 'PUBLISHED', remoteId: shareId, httpStatus: status };
+      }
+      return {
+        kind: 'AMBIGUOUS',
+        message: 'LinkedIn answered 201 without an X-RestLi-Id header; outcome unknown.',
+        httpStatus: status,
+      };
+    }
+    if (status === 429) {
+      return {
+        kind: 'RATE_LIMITED',
+        message: detail,
+        httpStatus: 429,
+        retryAfterSeconds: parseHeaderSeconds(response.headers.get('retry-after')),
+      };
+    }
+    if (status === 401 || status === 403) {
+      return {
+        kind: 'PERMANENT_ERROR',
+        message: `${detail} Renew the LinkedIn access token (see docs/linkedin.md); retrying cannot fix this.`,
+        httpStatus: status,
+        errorCode: `LINKEDIN_${status}`,
+      };
+    }
+    if (status >= 500) {
+      return { kind: 'AMBIGUOUS', message: detail, httpStatus: status };
+    }
+    return {
+      kind: 'PERMANENT_ERROR',
+      message: detail,
+      httpStatus: status,
+      errorCode: `LINKEDIN_${status}`,
+    };
+  }
+
+  /**
+   * The author is the configured URN when present, otherwise the token's own
+   * member: `/v2/userinfo` (OpenID Connect) first, then `/v2/me` for tokens
+   * that only carry the classic `r_liteprofile` permission.
+   */
+  private async resolveAuthorUrn(token: string): Promise<string | PublishOutcome> {
+    if (this.authorUrn) return this.authorUrn;
+
+    for (const path of ['/v2/userinfo', '/v2/me'] as const) {
+      let response: Response;
+      try {
+        response = await fetch(`${this.baseUrl}${path}`, {
+          headers: { authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(this.timeoutMs),
+        });
+      } catch (error) {
+        return this.networkOutcome(error, token);
+      }
+      if (response.status === 200) {
+        const body = (await response.json().catch(() => null)) as {
+          sub?: unknown;
+          id?: unknown;
+        } | null;
+        const memberId =
+          typeof body?.sub === 'string' ? body.sub : typeof body?.id === 'string' ? body.id : null;
+        if (memberId) return `urn:li:person:${memberId}`;
+        return {
+          kind: 'PERMANENT_ERROR',
+          message: `LinkedIn ${path} answered without a member id; set LINKEDIN_AUTHOR_URN instead.`,
+          httpStatus: 200,
+          errorCode: 'AUTHOR_UNKNOWN',
+        };
+      }
+      if (response.status === 401) {
+        return {
+          kind: 'PERMANENT_ERROR',
+          message: 'LinkedIn rejected the access token; renew it (see docs/linkedin.md).',
+          httpStatus: 401,
+          errorCode: 'LINKEDIN_401',
+        };
+      }
+      // 403 and other statuses: the scope for this endpoint may be missing, try the next one.
+    }
+    return {
+      kind: 'PERMANENT_ERROR',
+      message:
+        'Could not resolve the LinkedIn member from the token; add the "Sign In with LinkedIn using OpenID Connect" product or set LINKEDIN_AUTHOR_URN.',
+      httpStatus: 403,
+      errorCode: 'AUTHOR_UNKNOWN',
+    };
+  }
+
+  private networkOutcome(error: unknown, token: string): PublishOutcome {
+    const name = (error as { name?: string } | null)?.name;
+    if (name === 'TimeoutError' || name === 'AbortError') {
+      return {
+        kind: 'AMBIGUOUS',
+        message: `Timed out after ${this.timeoutMs} ms waiting for LinkedIn; the post may have been published.`,
+        httpStatus: null,
+      };
+    }
+    const cause = (error as { cause?: { code?: string } } | null)?.cause;
+    const detail = redact(error instanceof Error ? error.message : String(error), token);
+    if (cause?.code && NOT_SENT_CODES.has(cause.code)) {
+      return {
+        kind: 'TRANSIENT_ERROR',
+        message: `Could not reach LinkedIn (${cause.code}); nothing was sent.`,
+        httpStatus: null,
+      };
+    }
+    return {
+      kind: 'AMBIGUOUS',
+      message: `Network error talking to LinkedIn: ${detail}. The post may have been published.`,
+      httpStatus: null,
+    };
+  }
+
+  private async errorDetail(response: Response, token: string): Promise<string> {
+    const body = (await response.json().catch(() => null)) as { message?: unknown } | null;
+    const raw =
+      typeof body?.message === 'string'
+        ? body.message
+        : (response.statusText ?? 'Unknown LinkedIn error');
+    return redact(raw, token);
+  }
+}
+
+function redact(value: string, token: string): string {
+  return value.split(token).join('[redacted]');
+}
+
+function parseHeaderSeconds(header: string | null): number | null {
+  if (!header) return null;
+  const seconds = Number(header);
+  return Number.isFinite(seconds) && seconds >= 0 ? Math.floor(seconds) : null;
+}
