@@ -1,0 +1,45 @@
+# Dashboard and writing workspace (Phase 9)
+
+The web app in `apps/web` is a single-page React app. It talks to the API through `/api` (proxied to port 3000 in development). No new dependencies were added.
+
+## Screens
+
+| Route              | What it does                                                                           |
+| ------------------ | -------------------------------------------------------------------------------------- |
+| sign in / register | Shown when there is no session. Errors from the API are shown on the form.             |
+| `#/posts`          | List with search, status and campaign filters. "New post" opens the workspace.         |
+| `#/posts/:id`      | Writing workspace: editor, platforms, AI panel, version history, schedule and publish. |
+| `#/campaigns`      | Create, archive, restore and delete campaigns. "Posts" filters the post list.          |
+| `#/analytics`      | Counts by status and platform, average length, next scheduled posts.                   |
+
+Routing uses the URL hash, so no server rewrite rules are needed.
+
+## Writing workspace
+
+- **Editor.** A plain-text editor (a `<textarea>`), not a rich-text editor. Every target platform in this project takes plain text, so bold or lists would be lost on publish. The decision to skip a rich-text library is deliberate and can be revisited if a platform with formatting is added.
+- **Saving.** "Save version" sends `PATCH /posts/:id` with the `baseVersionId` the editor was opened on. If the post changed elsewhere the API answers 409; the editor keeps the user's text and offers to load the latest version.
+- **Direction.** Auto, LTR and RTL. Auto uses `dir="auto"`, so each line follows its first letter, which suits Arabic with English words. All previews (suggestions, versions, alternatives) use the same direction as the editor.
+- **Limits.** Character counts are shown per selected platform and turn red when over. The API stays the authority and rejects over-limit READY posts.
+- **AI panel.** Six operations. The assistant works on the saved version, so the buttons are disabled while there are unsaved changes. A text suggestion shows the original and the suggestion with a word-level diff. **Accept** saves it with `source: AI_ACCEPTED`. **Reject** drops it. **Try again** runs the same operation again. Review and Explain results are read-only. Alternatives can be accepted one by one.
+- **Version history.** Newest first, with the source (you, AI suggestion, restored). "Restore this version" creates a new version; nothing is deleted.
+- **Scheduling and publishing.** Status buttons follow the API's allowed transitions. "Publish now" sends one `Idempotency-Key` per version, so pressing it again after a network error replays the same request instead of publishing twice. Delivery states poll every 5 seconds while a delivery is pending or waiting to retry. Failed or waiting deliveries have "Retry now"; ambiguous ones have "Check outcome".
+- **States.** Every screen has a loading, error (with retry where it makes sense) and empty state.
+
+## Sessions
+
+Access and refresh tokens are stored in `localStorage`. This is simple but any script running on the page can read it, so the app must not load third-party scripts. A request that gets 401 refreshes the tokens once and retries; if the refresh fails the user is signed out. Moving the refresh token to an httpOnly cookie is a Phase 10 hardening candidate.
+
+## Analytics
+
+The analytics are computed in the browser from the latest 100 posts (the API page limit), and say so when there are more. There is no analytics endpoint and no per-platform engagement data: the mock platform and Telegram adapter do not return any.
+
+## Tests
+
+`apps/web/src/lib.test.ts` covers direction detection, platform limits, the word diff (including Arabic), analytics and routing. `apps/web/src/api.test.ts` covers token storage, the refresh-and-retry flow, session end and the idempotency header. There are no component tests yet: they need a DOM test environment (jsdom and Testing Library), which is a new dependency and was left out to keep the lockfile unchanged.
+
+## Not done
+
+- No component or browser end-to-end tests.
+- No pagination controls: lists show up to 100 items and say when more exist.
+- No dark mode or language switcher; the interface text is English.
+- Worker status (Redis) is not shown in the UI.

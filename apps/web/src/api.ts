@@ -11,3 +11,291 @@ export async function fetchHealth(): Promise<HealthResponse> {
   }
   return (await res.json()) as HealthResponse;
 }
+
+export type Platform = 'X' | 'LINKEDIN' | 'FACEBOOK' | 'INSTAGRAM' | 'TELEGRAM';
+export type PostStatus = 'DRAFT' | 'READY' | 'SCHEDULED' | 'ARCHIVED';
+export type CampaignStatus = 'ACTIVE' | 'ARCHIVED';
+export type DeliveryState =
+  | 'PENDING'
+  | 'IN_PROGRESS'
+  | 'PUBLISHED'
+  | 'RETRY_WAITING'
+  | 'FAILED'
+  | 'RECONCILIATION_REQUIRED'
+  | 'CANCELLED';
+
+export interface Page<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface Campaign {
+  id: string;
+  name: string;
+  description: string | null;
+  goal: string | null;
+  status: CampaignStatus;
+  createdAt: string;
+}
+
+export interface PostVersion {
+  id: string;
+  postId: string;
+  number: number;
+  content: string;
+  source: 'USER' | 'AI_ACCEPTED' | 'RESTORED';
+  createdAt: string;
+}
+
+export interface Post {
+  id: string;
+  campaignId: string | null;
+  status: PostStatus;
+  targetPlatforms: Platform[];
+  scheduledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  currentVersion: PostVersion | null;
+}
+
+export interface Delivery {
+  id: string;
+  postId: string;
+  postVersionId: string;
+  platform: Platform;
+  state: DeliveryState;
+  remoteId: string | null;
+  attemptCount: number;
+  nextRetryAt: string | null;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type AiOperation = 'CORRECT' | 'IMPROVE' | 'REVIEW' | 'EXPLAIN' | 'ALTERNATIVES' | 'ADAPT';
+
+export interface ReviewResult {
+  verdict: 'ready' | 'needs_changes';
+  score: number;
+  issues: { code: string; severity: 'error' | 'warning' | 'info'; message: string }[];
+}
+export interface TextResult {
+  text: string;
+  notes: string[];
+}
+export interface ExplainResult {
+  summary: string;
+  tone: string;
+  language: string;
+  wordCount: number;
+  sentenceCount: number;
+  hashtags: string[];
+  mentions: string[];
+  urls: string[];
+}
+export interface AlternativesResult {
+  alternatives: { label: string; text: string }[];
+}
+
+export interface AiSuggestion {
+  operation: AiOperation;
+  postId: string;
+  baseVersionId: string;
+  editable: boolean;
+  provider: string;
+  promptVersion: string;
+  language: string;
+  platform: string | null;
+  original: string;
+  result: TextResult | ReviewResult | ExplainResult | AlternativesResult;
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+const TOKEN_KEY = 'studio.tokens';
+
+interface Tokens {
+  accessToken: string;
+  refreshToken: string;
+}
+
+/**
+ * Tokens live in localStorage, which is simple but readable by any script on
+ * the page. Acceptable for this app; see docs/dashboard.md.
+ */
+export function loadTokens(): Tokens | null {
+  try {
+    const raw = localStorage.getItem(TOKEN_KEY);
+    return raw ? (JSON.parse(raw) as Tokens) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveTokens(tokens: Tokens | null): void {
+  if (tokens) localStorage.setItem(TOKEN_KEY, JSON.stringify(tokens));
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+type Listener = () => void;
+const logoutListeners = new Set<Listener>();
+export function onSessionEnded(fn: Listener): () => void {
+  logoutListeners.add(fn);
+  return () => logoutListeners.delete(fn);
+}
+
+export function errorMessage(body: unknown, fallback: string): string {
+  if (body && typeof body === 'object' && 'message' in body) {
+    const m = (body as { message: unknown }).message;
+    if (Array.isArray(m)) return m.join(', ');
+    if (typeof m === 'string') return m;
+  }
+  return fallback;
+}
+
+let refreshing: Promise<boolean> | null = null;
+
+async function refreshTokens(): Promise<boolean> {
+  const current = loadTokens();
+  if (!current) return false;
+  refreshing ??= (async () => {
+    try {
+      const res = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: current.refreshToken }),
+      });
+      if (!res.ok) return false;
+      const next = (await res.json()) as Tokens;
+      saveTokens({ accessToken: next.accessToken, refreshToken: next.refreshToken });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
+}
+
+async function request<T>(
+  path: string,
+  init: { method?: string; body?: unknown; headers?: Record<string, string>; auth?: boolean } = {},
+  retried = false,
+): Promise<T> {
+  const headers: Record<string, string> = { ...init.headers };
+  if (init.body !== undefined) headers['Content-Type'] = 'application/json';
+  const tokens = loadTokens();
+  if (init.auth !== false && tokens) headers.Authorization = `Bearer ${tokens.accessToken}`;
+  const res = await fetch(`/api${path}`, {
+    method: init.method ?? 'GET',
+    headers,
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  });
+  if (res.status === 401 && init.auth !== false && !retried) {
+    if (await refreshTokens()) return request<T>(path, init, true);
+    saveTokens(null);
+    logoutListeners.forEach((fn) => fn());
+  }
+  if (!res.ok) {
+    const body: unknown = await res.json().catch(() => null);
+    throw new ApiError(errorMessage(body, `Request failed with status ${res.status}`), res.status);
+  }
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+function qs(params: Record<string, string | number | undefined>): string {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params))
+    if (v !== undefined && v !== '') sp.set(k, String(v));
+  const s = sp.toString();
+  return s ? `?${s}` : '';
+}
+
+export const api = {
+  async login(email: string, password: string): Promise<void> {
+    const t = await request<Tokens>('/auth/login', {
+      method: 'POST',
+      body: { email, password },
+      auth: false,
+    });
+    saveTokens({ accessToken: t.accessToken, refreshToken: t.refreshToken });
+  },
+  async register(email: string, password: string, name?: string): Promise<void> {
+    const t = await request<Tokens>('/auth/register', {
+      method: 'POST',
+      body: { email, password, ...(name ? { name } : {}) },
+      auth: false,
+    });
+    saveTokens({ accessToken: t.accessToken, refreshToken: t.refreshToken });
+  },
+  async logout(): Promise<void> {
+    const t = loadTokens();
+    saveTokens(null);
+    if (t) {
+      await request<void>('/auth/logout', {
+        method: 'POST',
+        body: { refreshToken: t.refreshToken },
+        auth: false,
+      }).catch(() => undefined);
+    }
+  },
+  me: () => request<{ id: string; email: string; name: string | null }>('/auth/me'),
+
+  listCampaigns: (p: { status?: CampaignStatus; q?: string; pageSize?: number } = {}) =>
+    request<Page<Campaign>>(`/campaigns${qs({ pageSize: 100, ...p })}`),
+  createCampaign: (body: { name: string; description?: string; goal?: string }) =>
+    request<Campaign>('/campaigns', { method: 'POST', body }),
+  updateCampaign: (
+    id: string,
+    body: Partial<Pick<Campaign, 'name' | 'description' | 'goal' | 'status'>>,
+  ) => request<Campaign>(`/campaigns/${id}`, { method: 'PATCH', body }),
+  deleteCampaign: (id: string) => request<void>(`/campaigns/${id}`, { method: 'DELETE' }),
+
+  listPosts: (
+    p: { status?: PostStatus; campaignId?: string; q?: string; pageSize?: number } = {},
+  ) => request<Page<Post>>(`/posts${qs({ pageSize: 100, ...p })}`),
+  getPost: (id: string) => request<Post>(`/posts/${id}`),
+  createPost: (body: { content: string; campaignId?: string; targetPlatforms?: Platform[] }) =>
+    request<Post>('/posts', { method: 'POST', body }),
+  updatePost: (
+    id: string,
+    body: {
+      content?: string;
+      baseVersionId?: string;
+      source?: 'USER' | 'AI_ACCEPTED';
+      campaignId?: string | null;
+      targetPlatforms?: Platform[];
+    },
+  ) => request<Post>(`/posts/${id}`, { method: 'PATCH', body }),
+  changeStatus: (id: string, body: { status: PostStatus; scheduledAt?: string }) =>
+    request<Post>(`/posts/${id}/status`, { method: 'POST', body }),
+  deletePost: (id: string) => request<void>(`/posts/${id}`, { method: 'DELETE' }),
+  listVersions: (id: string) => request<PostVersion[]>(`/posts/${id}/versions`),
+  restoreVersion: (id: string, versionId: string) =>
+    request<Post>(`/posts/${id}/versions/${versionId}/restore`, { method: 'POST' }),
+
+  runAi: (id: string, body: { operation: AiOperation; platform?: Platform; count?: number }) =>
+    request<AiSuggestion>(`/posts/${id}/ai`, { method: 'POST', body }),
+
+  publish: (id: string, idempotencyKey: string) =>
+    request<{ postId: string; postVersionId: string; deliveries: Delivery[] }>(
+      `/posts/${id}/publish`,
+      { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey } },
+    ),
+  listDeliveries: (id: string) => request<Delivery[]>(`/posts/${id}/deliveries`),
+  retryDelivery: (id: string) => request<Delivery>(`/deliveries/${id}/retry`, { method: 'POST' }),
+  reconcileDelivery: (id: string) =>
+    request<Delivery>(`/deliveries/${id}/reconcile`, { method: 'POST' }),
+};

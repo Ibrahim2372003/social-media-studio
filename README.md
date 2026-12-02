@@ -74,6 +74,10 @@ Set them for both the API and the worker (both read the same `.env`), restart bo
 
 `POST /posts/:id/ai` returns a suggestion for a saved draft and never changes the post. The user accepts through `PATCH /posts/:id` with `source: "AI_ACCEPTED"`. It needs no key: `AI_PROVIDER=mock` is the only provider and the default. Details in [docs/ai-assistant.md](docs/ai-assistant.md).
 
+## Dashboard (Phase 9)
+
+Open the web app at <http://localhost:5173>, create an account and start a post. The writing workspace has the editor, the AI panel, version history, scheduling and publishing. Screens, behaviour and limits: [docs/dashboard.md](docs/dashboard.md).
+
 ## Mock platform (Phase 4)
 
 A standalone fake social platform for developing and testing publishing without real social accounts. Build and run it with `npm run dev:mock`, then publish against `http://localhost:4100/v1/posts` with the `dev-mock-token` bearer token. It supports deterministic failure scenarios (rate limits with `Retry-After`, temporary and permanent failures, delays, ambiguous outcomes), idempotency-key deduplication, status lookup and HMAC-signed `post.published` webhooks. The full contract and scenario list: [docs/mock-platform.md](docs/mock-platform.md).
@@ -146,7 +150,7 @@ The worker is an entrypoint of `apps/api` (`src/worker`), so it shares Prisma an
 
 - NestJS 12 is ESM-only, so the API is an ES module project (`"type": "module"`, `.js` suffixes on relative imports) and its Jest tests run with `--experimental-vm-modules`.
 - The mock platform stores everything in memory and delivers webhooks only once; it is a test tool, not a production adapter.
-- There is no product UI yet. The worker has no health endpoint and no metrics; run one worker per environment until you have monitoring.
+- The dashboard has no component or browser end-to-end tests yet. The worker has no health endpoint and no metrics; run one worker per environment until you have monitoring.
 
 ## Documentation
 
@@ -154,6 +158,7 @@ The worker is an entrypoint of `apps/api` (`src/worker`), so it shares Prisma an
 - [Architecture](docs/architecture.md)
 - [Data model proposal](docs/data-model.md)
 - [Implementation backlog](docs/backlog.md)
+- [Dashboard and writing workspace](docs/dashboard.md)
 - [Telegram adapter](docs/telegram.md)
 - [AI writing assistant](docs/ai-assistant.md)
 - [Architecture decision records](docs/decisions/)
@@ -170,8 +175,8 @@ The worker is an entrypoint of `apps/api` (`src/worker`), so it shares Prisma an
 | 5     | Publishing engine and idempotency       | Done        |
 | 6     | Scheduling and worker                   | Done        |
 | 7     | Telegram integration                    | Done        |
-| 8     | AI writing assistant                    | In review   |
-| 9     | Dashboard and writing workspace         | Not started |
+| 8     | AI writing assistant                    | Done        |
+| 9     | Dashboard and writing workspace         | In review   |
 | 10    | Hardening, CI, documentation            | Not started |
 
 ## License

@@ -76,11 +76,20 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - Arabic, English and mixed-text test cases. No migration.
 - Real provider still undecided; evaluation criteria are in [ai-assistant.md](ai-assistant.md).
 
-## Phases 9-10
+## Phase 9, Dashboard and writing workspace (implemented, in review)
 
-Tracked at the roadmap level in the master plan. Detailed tasks will be added here when each phase starts.
+- `apps/web`: sign in and register, posts list with filters, campaigns, writing workspace, analytics. No new dependencies.
+- Workspace: plain-text editor with Auto, LTR and RTL direction, per-platform character counts, conflict handling on save (409).
+- AI panel with original and suggested text side by side (word diff), Accept, Reject and Try again; Review and Explain shown read-only; alternatives acceptable one by one.
+- Version history with restore. Scheduling, publish now (one idempotency key per version) and delivery status with retry and reconcile.
+- Loading, error and empty states everywhere. Basic analytics computed in the browser.
+- Details and limits in [dashboard.md](dashboard.md).
+
+## Phase 10
+
+Tracked at the roadmap level in the master plan. Detailed tasks will be added here when the phase starts.
 
 ## Open decisions to resolve before their phase
 
-- Rich-text editor evaluation (before Phase 9).
+- Rich-text editor: Phase 9 shipped a plain-text editor on purpose (all platforms take plain text); revisit if formatting is needed.
 - Real AI provider: access, pricing, privacy, Arabic quality (still open after Phase 8; criteria in ai-assistant.md).
