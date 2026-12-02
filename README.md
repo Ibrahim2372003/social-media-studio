@@ -2,7 +2,7 @@
 
 An AI-powered social media management platform: create campaigns, write and review posts with an AI writing assistant (Modern Standard Arabic, Egyptian Arabic, English, and mixed text), schedule them, and publish them reliably across platforms.
 
-> **Status: Phase 6 (scheduling and worker) in review.** The API has campaigns and posts with draft history on Prisma/PostgreSQL, JWT auth with refresh-token rotation, and a publishing engine with idempotency, per-destination deliveries, retries and reconciliation against the deterministic `apps/mock-platform`. A separate worker process (BullMQ on Redis) publishes scheduled posts, runs delayed retries and recovers after crashes. The product UI and AI are not implemented yet.
+> **Status: Phase 7 (Telegram adapter) in review.** The API has campaigns and posts with draft history on Prisma/PostgreSQL, JWT auth with refresh-token rotation, and a publishing engine with idempotency, per-destination deliveries, retries and reconciliation against the deterministic `apps/mock-platform`. A separate worker process (BullMQ on Redis) publishes scheduled posts, runs delayed retries and recovers after crashes. Telegram is the first real publishing destination (bot token via environment, see [docs/telegram.md](docs/telegram.md)); the other platforms still use the mock. The product UI and AI are not implemented yet.
 
 ## Goals
 
