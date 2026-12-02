@@ -66,6 +66,33 @@ export class EnvironmentVariables {
   @IsString()
   TELEGRAM_API_BASE_URL?: string;
 
+  /**
+   * LinkedIn member access token with `w_member_social` (Phase 10). Secret:
+   * set it in the environment of the API and worker only, never in the
+   * repository. Tokens expire after about 60 days; see docs/linkedin.md.
+   */
+  @IsOptional()
+  @IsString()
+  LINKEDIN_ACCESS_TOKEN?: string;
+
+  /**
+   * Person URN of the member who posts, for example `urn:li:person:abc123`.
+   * Optional: without it the adapter asks `/v2/userinfo` (then `/v2/me`).
+   */
+  @IsOptional()
+  @IsString()
+  LINKEDIN_AUTHOR_URN?: string;
+
+  /** Default visibility for LinkedIn posts: PUBLIC or CONNECTIONS. */
+  @IsOptional()
+  @IsIn(['PUBLIC', 'CONNECTIONS'])
+  LINKEDIN_VISIBILITY?: string;
+
+  /** LinkedIn API base URL. Only tests and local stubs change the default. */
+  @IsOptional()
+  @IsString()
+  LINKEDIN_API_BASE_URL?: string;
+
   /** Writing provider for AI suggestions. Only the offline mock exists for now. */
   @IsIn(['mock'])
   AI_PROVIDER = 'mock' as const;
