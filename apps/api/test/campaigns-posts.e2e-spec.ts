@@ -272,6 +272,60 @@ describeDb('Campaigns and posts (database-backed e2e)', () => {
       expect(back.body.scheduledAt).toBeNull();
     });
 
+    it('reschedules a scheduled post before anything is published', async () => {
+      const created = await http()
+        .post('/posts')
+        .set(auth())
+        .send({ content: 'calendar test', targetPlatforms: ['X'] })
+        .expect(201);
+      const id = created.body.id as string;
+      await http().post(`/posts/${id}/status`).set(auth()).send({ status: 'READY' }).expect(200);
+      const first = future();
+      await http()
+        .post(`/posts/${id}/status`)
+        .set(auth())
+        .send({ status: 'SCHEDULED', scheduledAt: first })
+        .expect(200);
+
+      // A reschedule keeps the status but still needs a valid future time.
+      await http()
+        .post(`/posts/${id}/status`)
+        .set(auth())
+        .send({ status: 'SCHEDULED' })
+        .expect(400);
+      await http()
+        .post(`/posts/${id}/status`)
+        .set(auth())
+        .send({ status: 'SCHEDULED', scheduledAt: '2000-01-01T00:00:00Z' })
+        .expect(400);
+
+      const later = new Date(Date.now() + 3 * 86_400_000).toISOString();
+      const moved = await http()
+        .post(`/posts/${id}/status`)
+        .set(auth())
+        .send({ status: 'SCHEDULED', scheduledAt: later })
+        .expect(200);
+      expect(moved.body.status).toBe('SCHEDULED');
+      expect(new Date(moved.body.scheduledAt).toISOString()).toBe(later);
+
+      // Once the post is publishing, the calendar must not pretend it can move.
+      const versionId = moved.body.currentVersion.id as string;
+      await prisma.delivery.create({
+        data: {
+          userId: moved.body.userId as string,
+          postId: id,
+          postVersionId: versionId,
+          platform: 'X',
+          idempotencyKey: `reschedule-test-${id}`,
+        },
+      });
+      await http()
+        .post(`/posts/${id}/status`)
+        .set(auth())
+        .send({ status: 'SCHEDULED', scheduledAt: future() })
+        .expect(409);
+    });
+
     it('blocks READY when content breaks a platform limit', async () => {
       const created = await http()
         .post('/posts')
