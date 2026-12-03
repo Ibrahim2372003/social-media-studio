@@ -122,7 +122,15 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - Best time: `bestPublishTime` (most common scheduled hour with at least three samples, otherwise 10:00) and `nextSlot` in `lib.ts`, shown in the publishing form with a "Use" button.
 - Tests: hashtag suggestions (English, Arabic, duplicates, cap), schema validation, best-time history/default/tie behaviour and `nextSlot` boundaries.
 
+## Phase 15, Approval flow (implemented, in review)
+
+- New statuses `PENDING_APPROVAL` and `APPROVED` with transitions in `post-rules.ts` (READY -> PENDING_APPROVAL -> APPROVED -> SCHEDULED, plus send-back to DRAFT and withdraw to READY) and matching client rules in `NEXT_STATUSES`.
+- `ChangeStatusDto.note` (max 500) and three new columns on `Post`: `approvalNote`, `approvalRequestedAt`, `approvedAt`. Migration `20261203190000_approval_flow`.
+- Web: status-aware buttons in the publishing card (Request approval, Approve, Request changes, Withdraw), a reviewer note box, and the round's timestamps and latest note on screen. Pending posts are locked for editing.
+- Tests: transition table including the shortcuts that must stay closed, publishability checks for PENDING_APPROVAL and APPROVED, and the client `NEXT_STATUSES` contract.
+
 ## Open decisions to resolve before their phase
 
+- Multi-user approval: the approval flow is single-user today (the same person requests and approves). Real reviewers need user accounts and a role, which is the next thing to decide if he wants it.
 - Rich-text editor: Phase 9 shipped a plain-text editor on purpose (all platforms take plain text); revisit if formatting is needed.
 - Real AI provider: access, pricing, privacy, Arabic quality (still open after Phase 8; criteria in ai-assistant.md).

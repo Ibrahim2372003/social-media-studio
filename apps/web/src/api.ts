@@ -13,7 +13,8 @@ export async function fetchHealth(): Promise<HealthResponse> {
 }
 
 export type Platform = 'X' | 'LINKEDIN' | 'FACEBOOK' | 'INSTAGRAM' | 'TELEGRAM';
-export type PostStatus = 'DRAFT' | 'READY' | 'SCHEDULED' | 'ARCHIVED';
+export type PostStatus =
+  'DRAFT' | 'READY' | 'PENDING_APPROVAL' | 'APPROVED' | 'SCHEDULED' | 'ARCHIVED';
 export type CampaignStatus = 'ACTIVE' | 'ARCHIVED';
 export type DeliveryState =
   | 'PENDING'
@@ -53,6 +54,10 @@ export interface Post {
   id: string;
   campaignId: string | null;
   status: PostStatus;
+  /** Latest note from the approval round, if the post went through one. */
+  approvalNote?: string | null;
+  approvalRequestedAt?: string | null;
+  approvedAt?: string | null;
   targetPlatforms: Platform[];
   scheduledAt: string | null;
   createdAt: string;
@@ -291,7 +296,7 @@ export const api = {
       targetPlatforms?: Platform[];
     },
   ) => request<Post>(`/posts/${id}`, { method: 'PATCH', body }),
-  changeStatus: (id: string, body: { status: PostStatus; scheduledAt?: string }) =>
+  changeStatus: (id: string, body: { status: PostStatus; scheduledAt?: string; note?: string }) =>
     request<Post>(`/posts/${id}/status`, { method: 'POST', body }),
   deletePost: (id: string) => request<void>(`/posts/${id}`, { method: 'DELETE' }),
   listVersions: (id: string) => request<PostVersion[]>(`/posts/${id}/versions`),

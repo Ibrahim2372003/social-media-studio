@@ -144,9 +144,24 @@ export class PostsService {
     const scheduledAt = dto.status === 'SCHEDULED' ? (dto.scheduledAt ?? null) : null;
     const content = post.versions[0]?.content ?? '';
     assertPublishable(dto.status, content, post.targetPlatforms, scheduledAt);
+    const data: Prisma.PostUpdateInput = { status: dto.status, scheduledAt };
+    // The approval round keeps one note: what the reviewer said last, and when
+    // the post entered (or left) the approval step.
+    if (dto.status === 'PENDING_APPROVAL') {
+      data.approvalRequestedAt = new Date();
+      data.approvedAt = null;
+      data.approvalNote = dto.note ?? null;
+    } else if (dto.status === 'APPROVED') {
+      data.approvedAt = new Date();
+      if (dto.note) data.approvalNote = dto.note;
+    } else if (post.status === 'PENDING_APPROVAL') {
+      // Sent back for changes (DRAFT) or withdrawn (READY): the note survives.
+      data.approvalRequestedAt = null;
+      if (dto.note) data.approvalNote = dto.note;
+    }
     const updated = await this.prisma.post.update({
       where: { id },
-      data: { status: dto.status, scheduledAt },
+      data,
       include: latestVersion,
     });
     return view(updated);

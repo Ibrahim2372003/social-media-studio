@@ -45,6 +45,8 @@ enum CampaignStatus {
 enum PostStatus {
   DRAFT
   READY
+  PENDING_APPROVAL
+  APPROVED
   SCHEDULED
   ARCHIVED
 }
@@ -97,18 +99,22 @@ model Campaign {
 }
 
 model Post {
-  id              String        @id @default(uuid())
-  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId          String
-  campaign        Campaign?     @relation(fields: [campaignId], references: [id], onDelete: SetNull)
-  campaignId      String?
-  status          PostStatus    @default(DRAFT)
-  targetPlatforms Platform[]
-  scheduledAt     DateTime?
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
-  versions        PostVersion[]
-  deliveries      Delivery[]
+  id                  String        @id @default(uuid())
+  user                User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId              String
+  campaign            Campaign?     @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  campaignId          String?
+  status              PostStatus    @default(DRAFT)
+  targetPlatforms     Platform[]
+  scheduledAt         DateTime?
+  /// Latest note on the approval round: why it was sent back or approved.
+  approvalNote        String?
+  approvalRequestedAt DateTime?
+  approvedAt          DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  versions            PostVersion[]
+  deliveries          Delivery[]
 
   @@index([userId, status])
   @@index([status, scheduledAt])

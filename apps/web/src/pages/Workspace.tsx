@@ -113,7 +113,8 @@ function Editor({ post }: { post: Post }) {
           <section className="rounded-xl bg-white p-4 ring-1 ring-slate-200" aria-label="Editor">
             {!editable && (
               <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-                This post is {post.status.toLowerCase()} and locked. Move it back to draft to edit.
+                This post is {post.status.replace(/_/g, ' ').toLowerCase()} and locked. Move it back
+                to draft to edit.
               </p>
             )}
             <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">

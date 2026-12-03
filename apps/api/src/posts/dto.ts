@@ -77,6 +77,12 @@ export class ChangeStatusDto {
   @Type(() => Date)
   @IsDate()
   scheduledAt?: Date;
+
+  /** Reviewer note stored with the approval round (request, approval or changes). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
 }
 
 export class ListPostsQuery extends PaginationQuery {

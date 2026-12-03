@@ -129,12 +129,23 @@ export const GUIDE_SECTIONS: GuideSection[] = [
   {
     id: 'schedule-publish',
     title: 'Schedule and publish',
-    intro: 'Posts move through DRAFT, READY and SCHEDULED.',
+    intro: 'Posts move through DRAFT, READY and SCHEDULED, optionally through approval.',
     steps: [
       'Mark a finished draft as READY. The API checks the content is non-empty, has a platform and fits every limit.',
       'To schedule: move to SCHEDULED with a date and time. The worker publishes it when the time comes. The form also shows a suggested best time - the hour you usually schedule for, once you have a few posts - and "Use" fills it in.',
       'To publish immediately: use "Publish now". Retrying after a network error is safe - the same request is replayed instead of publishing twice.',
       'You can move a post back to DRAFT to keep editing, or ARCHIVED to put it away.',
+    ],
+  },
+  {
+    id: 'approval',
+    title: 'Approval flow',
+    intro: 'A second pair of eyes before anything goes out.',
+    steps: [
+      'From READY, choose "Request approval" to put the post in PENDING_APPROVAL. Add a note if the reviewer needs context.',
+      'A pending post is locked: it cannot be edited or scheduled until the round ends.',
+      'As the reviewer, choose "Approve" (the post becomes APPROVED and can be scheduled or published), "Request changes" (back to DRAFT with your note kept) or "Withdraw" if you were the one who asked.',
+      'The workspace shows when the post entered the round, when it was approved, and the latest reviewer note. Scheduling without approval is still allowed - the round is optional.',
     ],
   },
   {
