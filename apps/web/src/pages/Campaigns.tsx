@@ -1,11 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Campaign } from '../api';
-import { btnGhost, btnPrimary, Empty, ErrorBox, inputCls, Spinner } from '../ui';
+import { btnGhost, btnPrimary, Empty, ErrorBox, inputCls, Pager, Spinner } from '../ui';
+
+const PAGE_SIZE = 20;
 
 export function Campaigns() {
   const qc = useQueryClient();
-  const campaigns = useQuery({ queryKey: ['campaigns'], queryFn: () => api.listCampaigns() });
+  const [page, setPage] = useState(1);
+  const campaigns = useQuery({
+    queryKey: ['campaigns', { page }],
+    queryFn: () => api.listCampaigns({ page, pageSize: PAGE_SIZE }),
+  });
   const [name, setName] = useState('');
   const [goal, setGoal] = useState('');
 
@@ -132,6 +138,9 @@ export function Campaigns() {
             </li>
           ))}
         </ul>
+      )}
+      {campaigns.isSuccess && (
+        <Pager page={page} pageSize={PAGE_SIZE} total={campaigns.data.total} onPage={setPage} />
       )}
     </div>
   );

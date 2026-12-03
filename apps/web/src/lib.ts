@@ -191,5 +191,6 @@ export function parseRoute(hash: string): { name: string; id?: string } {
   if (parts[0] === 'posts') return { name: 'posts' };
   if (parts[0] === 'campaigns') return { name: 'campaigns' };
   if (parts[0] === 'analytics') return { name: 'analytics' };
+  if (parts[0] === 'guide') return { name: 'guide' };
   return { name: 'home' };
 }

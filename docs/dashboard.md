@@ -4,13 +4,14 @@ The web app in `apps/web` is a single-page React app. It talks to the API throug
 
 ## Screens
 
-| Route              | What it does                                                                           |
-| ------------------ | -------------------------------------------------------------------------------------- |
-| sign in / register | Shown when there is no session. Errors from the API are shown on the form.             |
-| `#/posts`          | List with search, status and campaign filters. "New post" opens the workspace.         |
-| `#/posts/:id`      | Writing workspace: editor, platforms, AI panel, version history, schedule and publish. |
-| `#/campaigns`      | Create, archive, restore and delete campaigns. "Posts" filters the post list.          |
-| `#/analytics`      | Counts by status and platform, average length, next scheduled posts.                   |
+| Route              | What it does                                                                                  |
+| ------------------ | --------------------------------------------------------------------------------------------- |
+| sign in / register | Shown when there is no session. Errors from the API are shown on the form.                    |
+| `#/posts`          | List with search, status and campaign filters. "New post" opens the workspace.                |
+| `#/posts/:id`      | Writing workspace: editor, platforms, AI panel, version history, schedule and publish.        |
+| `#/campaigns`      | Create, archive, restore and delete campaigns. "Posts" filters the post list.                 |
+| `#/analytics`      | Counts by status and platform, average length, next scheduled posts.                          |
+| `#/guide`          | A short tutorial for every feature, with a button to restart the first-visit tour (Phase 11). |
 
 Routing uses the URL hash, so no server rewrite rules are needed.
 
@@ -33,13 +34,19 @@ Access and refresh tokens are stored in `localStorage`. This is simple but any s
 
 The analytics are computed in the browser from the latest 100 posts (the API page limit), and say so when there are more. There is no analytics endpoint and no per-platform engagement data: the mock platform and Telegram adapter do not return any.
 
+## Onboarding and pagination (Phase 11)
+
+- **Tour.** On their first visit (after signing in) users get a guided tour: a small card that walks through Posts, Campaigns, the writing workspace, the AI panel and publishing, Analytics and the Guide page. It can be skipped or finished, is remembered in `localStorage` (`studio.tourSeen`), navigates the app as it goes, and can be restarted from the Guide page. It is built with React and Tailwind only - no tour library.
+- **Guide page.** `#/guide` shows a short numbered tutorial per feature, from the same content module as the tour (`src/guide.ts`), mirrored in [user-guide.md](user-guide.md).
+- **Pagination.** Posts and campaigns list 20 per page with Previous/Next controls; changing a filter returns to page 1. The API paginated from the start; the client just had not used it.
+
 ## Tests
 
-`apps/web/src/lib.test.ts` covers direction detection, platform limits, the word diff (including Arabic), analytics and routing. `apps/web/src/api.test.ts` covers token storage, the refresh-and-retry flow, session end and the idempotency header. There are no component tests yet: they need a DOM test environment (jsdom and Testing Library), which is a new dependency and was left out to keep the lockfile unchanged.
+`apps/web/src/lib.test.ts` covers direction detection, platform limits, the word diff (including Arabic), analytics and routing. `apps/web/src/api.test.ts` covers token storage, the refresh-and-retry flow, session end and the idempotency header. `apps/web/src/guide.test.ts` covers the tour persistence helpers and the integrity of the tour steps and guide sections. There are no component tests yet: they need a DOM test environment (jsdom and Testing Library), which is a new dependency and was left out to keep the lockfile unchanged.
 
 ## Not done
 
 - No component or browser end-to-end tests.
-- No pagination controls: lists show up to 100 items and say when more exist.
-- No dark mode or language switcher; the interface text is English.
+- No dark mode or language switcher; the interface text is English (the tour and guide included).
 - Worker status (Redis) is not shown in the UI.
+- The tour is a card at the bottom of the screen, not a spotlight that highlights each control; a spotlight overlay can come later if wanted.

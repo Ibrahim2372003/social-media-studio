@@ -253,8 +253,9 @@ export const api = {
   },
   me: () => request<{ id: string; email: string; name: string | null }>('/auth/me'),
 
-  listCampaigns: (p: { status?: CampaignStatus; q?: string; pageSize?: number } = {}) =>
-    request<Page<Campaign>>(`/campaigns${qs({ pageSize: 100, ...p })}`),
+  listCampaigns: (
+    p: { status?: CampaignStatus; q?: string; page?: number; pageSize?: number } = {},
+  ) => request<Page<Campaign>>(`/campaigns${qs({ pageSize: 100, ...p })}`),
   createCampaign: (body: { name: string; description?: string; goal?: string }) =>
     request<Campaign>('/campaigns', { method: 'POST', body }),
   updateCampaign: (
@@ -264,7 +265,13 @@ export const api = {
   deleteCampaign: (id: string) => request<void>(`/campaigns/${id}`, { method: 'DELETE' }),
 
   listPosts: (
-    p: { status?: PostStatus; campaignId?: string; q?: string; pageSize?: number } = {},
+    p: {
+      status?: PostStatus;
+      campaignId?: string;
+      q?: string;
+      page?: number;
+      pageSize?: number;
+    } = {},
   ) => request<Page<Post>>(`/posts${qs({ pageSize: 100, ...p })}`),
   getPost: (id: string) => request<Post>(`/posts/${id}`),
   createPost: (body: { content: string; campaignId?: string; targetPlatforms?: Platform[] }) =>

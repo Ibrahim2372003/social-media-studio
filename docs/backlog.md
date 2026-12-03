@@ -94,9 +94,12 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - Member tokens expire after about 60 days; renewal is a documented manual step.
 - Tests use a local HTTP stub and need no credentials. Details and limitations in [linkedin.md](linkedin.md).
 
-## Phase 11
+## Phase 11, Onboarding, guide and polish (implemented, in review)
 
-Hardening, CI and documentation. Detailed tasks will be added here when the phase starts.
+- First-visit onboarding tour in `apps/web`: a guided card that walks through Posts, Campaigns, the writing workspace, the AI panel and publishing, Analytics and the Guide page. Skippable, remembered in `localStorage`, navigates as it goes, restartable from the Guide page. Built with React and Tailwind only - no new dependencies.
+- Guide page (`#/guide`): a short numbered tutorial per feature, mirrored in [user-guide.md](user-guide.md) for reference outside the app.
+- Pagination controls on the posts and campaigns lists (20 per page, Previous/Next, filters reset to page 1). The API paginated from the start; the client now uses it.
+- Tests: `guide.test.ts` covers the tour persistence helpers and the integrity of the tour steps and guide sections. No migration, no API change.
 
 ## Open decisions to resolve before their phase
 

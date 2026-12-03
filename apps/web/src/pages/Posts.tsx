@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type PostStatus } from '../api';
 import { formatDateTime, PLATFORM_LABELS, postTitle } from '../lib';
-import { Badge, btnPrimary, Empty, ErrorBox, inputCls, Spinner } from '../ui';
+import { Badge, btnPrimary, Empty, ErrorBox, inputCls, Pager, Spinner } from '../ui';
+
+const PAGE_SIZE = 20;
 
 const STATUSES: (PostStatus | '')[] = ['', 'DRAFT', 'READY', 'SCHEDULED', 'ARCHIVED'];
 
@@ -16,15 +18,21 @@ export function Posts() {
   const [status, setStatus] = useState<PostStatus | ''>('');
   const [search, setSearch] = useState('');
   const [campaignId, setCampaignId] = useState(campaignFromHash);
+  const [page, setPage] = useState(1);
+
+  // Changing any filter goes back to the first page.
+  useEffect(() => setPage(1), [status, search, campaignId]);
 
   const campaigns = useQuery({ queryKey: ['campaigns'], queryFn: () => api.listCampaigns() });
   const posts = useQuery({
-    queryKey: ['posts', { status, search, campaignId }],
+    queryKey: ['posts', { status, search, campaignId, page }],
     queryFn: () =>
       api.listPosts({
         status: status || undefined,
         q: search.trim() || undefined,
         campaignId: campaignId || undefined,
+        page,
+        pageSize: PAGE_SIZE,
       }),
   });
   const campaignName = (id: string | null) => campaigns.data?.items.find((c) => c.id === id)?.name;
@@ -136,11 +144,8 @@ export function Posts() {
           ))}
         </ul>
       )}
-      {posts.isSuccess && posts.data.total > posts.data.items.length && (
-        <p className="text-sm text-slate-500">
-          Showing {posts.data.items.length} of {posts.data.total}. Narrow the search to find the
-          rest.
-        </p>
+      {posts.isSuccess && (
+        <Pager page={page} pageSize={PAGE_SIZE} total={posts.data.total} onPage={setPage} />
       )}
     </div>
   );
