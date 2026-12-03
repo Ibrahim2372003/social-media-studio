@@ -15,7 +15,11 @@ export const MAX_CONTENT_LENGTH = 63206;
 
 const TRANSITIONS: Record<PostStatus, PostStatus[]> = {
   DRAFT: ['READY', 'ARCHIVED'],
-  READY: ['DRAFT', 'SCHEDULED', 'ARCHIVED'],
+  // READY can go straight to SCHEDULED (no approval) or be sent for approval.
+  READY: ['DRAFT', 'PENDING_APPROVAL', 'SCHEDULED', 'ARCHIVED'],
+  // Approve, or send it back: to READY (withdraw) or DRAFT (changes needed).
+  PENDING_APPROVAL: ['APPROVED', 'READY', 'DRAFT'],
+  APPROVED: ['SCHEDULED', 'DRAFT', 'ARCHIVED'],
   // SCHEDULED -> SCHEDULED is a reschedule (new scheduledAt) and is only
   // allowed while nothing has been handed to a publisher yet; see changeStatus.
   SCHEDULED: ['DRAFT', 'READY', 'SCHEDULED', 'ARCHIVED'],
@@ -49,7 +53,8 @@ export function assertPublishable(
   scheduledAt: Date | null,
   now: Date = new Date(),
 ): void {
-  if (status !== 'READY' && status !== 'SCHEDULED') return;
+  const checked: PostStatus[] = ['READY', 'PENDING_APPROVAL', 'APPROVED', 'SCHEDULED'];
+  if (!checked.includes(status)) return;
   const problems: string[] = [];
   if (content.trim().length === 0) problems.push('content must not be empty');
   if (platforms.length === 0) problems.push('at least one target platform is required');
