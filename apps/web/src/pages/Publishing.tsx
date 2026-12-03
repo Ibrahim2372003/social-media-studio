@@ -23,6 +23,7 @@ export function Publishing({
 }) {
   const qc = useQueryClient();
   const [when, setWhen] = useState(toLocalInput(post.scheduledAt));
+  const [note, setNote] = useState('');
   const keyRef = useRef<{ versionId: string; key: string } | null>(null);
   const versionId = post.currentVersion?.id ?? '';
 
@@ -45,7 +46,7 @@ export function Publishing({
   });
 
   const status = useMutation({
-    mutationFn: (body: { status: Post['status']; scheduledAt?: string }) =>
+    mutationFn: (body: { status: Post['status']; scheduledAt?: string; note?: string }) =>
       api.changeStatus(post.id, body),
     onSuccess: onChange,
   });
@@ -67,13 +68,25 @@ export function Publishing({
   });
 
   const next = NEXT_STATUSES[post.status];
-  const canPublish = (post.status === 'READY' || post.status === 'SCHEDULED') && !dirty;
-  const label: Record<Post['status'], string> = {
-    DRAFT: 'Back to draft',
-    READY: 'Mark ready',
-    SCHEDULED: 'Schedule',
-    ARCHIVED: 'Archive',
-  };
+  const canPublish =
+    (post.status === 'READY' || post.status === 'APPROVED' || post.status === 'SCHEDULED') &&
+    !dirty;
+  // The same target status means different things inside an approval round.
+  function label(to: Post['status']): string {
+    if (to === 'PENDING_APPROVAL') return 'Request approval';
+    if (to === 'APPROVED') return 'Approve';
+    if (post.status === 'PENDING_APPROVAL' && to === 'DRAFT') return 'Request changes';
+    if (post.status === 'PENDING_APPROVAL' && to === 'READY') return 'Withdraw';
+    const base: Record<Post['status'], string> = {
+      DRAFT: 'Back to draft',
+      READY: 'Mark ready',
+      PENDING_APPROVAL: 'Request approval',
+      APPROVED: 'Approve',
+      SCHEDULED: 'Schedule',
+      ARCHIVED: 'Archive',
+    };
+    return base[to];
+  }
 
   return (
     <section
@@ -91,6 +104,33 @@ export function Publishing({
           Scheduled for {formatDateTime(post.scheduledAt)}
         </p>
       )}
+      {post.status === 'PENDING_APPROVAL' && post.approvalRequestedAt && (
+        <p className="mb-2 text-sm text-amber-700">
+          Waiting for approval since {formatDateTime(post.approvalRequestedAt)}
+        </p>
+      )}
+      {post.status === 'APPROVED' && post.approvedAt && (
+        <p className="mb-2 text-sm text-teal-700">Approved {formatDateTime(post.approvedAt)}</p>
+      )}
+      {post.approvalNote && (
+        <p className="mb-2 text-xs text-slate-600">Reviewer note: {post.approvalNote}</p>
+      )}
+      {(post.status === 'READY' || post.status === 'PENDING_APPROVAL') && (
+        <label className="mb-2 block text-xs text-slate-500">
+          Note for the reviewer (optional)
+          <input
+            className={`${inputCls} mt-1`}
+            value={note}
+            maxLength={500}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder={
+              post.status === 'PENDING_APPROVAL'
+                ? 'What needs to change, or why it is approved'
+                : 'Anything the reviewer should know'
+            }
+          />
+        </label>
+      )}
       <div className="flex flex-wrap items-end gap-2">
         {next
           .filter((s) => s !== 'SCHEDULED')
@@ -100,9 +140,9 @@ export function Publishing({
               type="button"
               className={btnGhost}
               disabled={dirty || status.isPending}
-              onClick={() => status.mutate({ status: s })}
+              onClick={() => status.mutate({ status: s, note: note.trim() || undefined })}
             >
-              {label[s]}
+              {label(s)}
             </button>
           ))}
         {next.includes('SCHEDULED') && (
