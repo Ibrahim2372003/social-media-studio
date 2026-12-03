@@ -1,4 +1,4 @@
-import { validateEnv } from './env.validation.js';
+import { parseCorsOrigins, validateEnv } from './env.validation.js';
 
 describe('validateEnv', () => {
   it('applies defaults when variables are missing', () => {
@@ -38,5 +38,33 @@ describe('validateEnv', () => {
     const env = validateEnv({ JWT_ACCESS_TTL_SECONDS: '1800', REFRESH_TOKEN_TTL_DAYS: '7' });
     expect(env.JWT_ACCESS_TTL_SECONDS).toBe(1800);
     expect(env.REFRESH_TOKEN_TTL_DAYS).toBe(7);
+  });
+});
+
+describe('hosting platform port', () => {
+  it('uses PORT when API_PORT is not set', () => {
+    expect(validateEnv({ PORT: '10000' }).API_PORT).toBe(10000);
+  });
+
+  it('prefers an explicit API_PORT over PORT', () => {
+    expect(validateEnv({ PORT: '10000', API_PORT: '3000' }).API_PORT).toBe(3000);
+  });
+});
+
+describe('parseCorsOrigins', () => {
+  it('splits a comma-separated list and trims it', () => {
+    expect(parseCorsOrigins('https://a.pages.dev, https://b.example')).toEqual([
+      'https://a.pages.dev',
+      'https://b.example',
+    ]);
+  });
+
+  it('drops trailing slashes so an origin matches the browser header', () => {
+    expect(parseCorsOrigins('https://a.pages.dev/')).toEqual(['https://a.pages.dev']);
+  });
+
+  it('returns an empty list when unset or blank', () => {
+    expect(parseCorsOrigins(undefined)).toEqual([]);
+    expect(parseCorsOrigins('  ,  ')).toEqual([]);
   });
 });
