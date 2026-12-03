@@ -6,7 +6,15 @@ import { Badge, btnPrimary, Empty, ErrorBox, inputCls, Pager, Spinner } from '..
 
 const PAGE_SIZE = 20;
 
-const STATUSES: (PostStatus | '')[] = ['', 'DRAFT', 'READY', 'SCHEDULED', 'ARCHIVED'];
+const STATUSES: (PostStatus | '')[] = [
+  '',
+  'DRAFT',
+  'READY',
+  'PENDING_APPROVAL',
+  'APPROVED',
+  'SCHEDULED',
+  'ARCHIVED',
+];
 
 function campaignFromHash(): string {
   const m = /[?&]campaign=([^&]+)/.exec(window.location.hash);
@@ -78,7 +86,7 @@ export function Posts() {
         >
           {STATUSES.map((s) => (
             <option key={s} value={s}>
-              {s ? s.charAt(0) + s.slice(1).toLowerCase() : 'All statuses'}
+              {s ? s.replace(/_/g, ' ').toLowerCase() : 'All statuses'}
             </option>
           ))}
         </select>
