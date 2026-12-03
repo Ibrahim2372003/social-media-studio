@@ -149,6 +149,17 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     ],
   },
   {
+    id: 'templates',
+    title: 'Start from a template',
+    intro: 'Templates give you a proven post structure instead of a blank page.',
+    steps: [
+      'Open Templates in the top bar and pick the format you need (launch, technical tip, weekly recap, thank you, hiring, and an Arabic launch template).',
+      'Click "Use template": a new draft opens with the text and target platforms already set.',
+      'Replace the bracketed parts and adjust the platforms and time as usual.',
+      'Templates are plain text - edit anything; the draft is yours from the start.',
+    ],
+  },
+  {
     id: 'calendar',
     title: 'Plan with the calendar',
     intro: 'See every scheduled post on a monthly grid.',
