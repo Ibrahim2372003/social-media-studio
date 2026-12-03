@@ -146,9 +146,23 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - Decided with the user: Cloudinary free tier, keys in his own `.env`, never in chat.
 - Not done: images are not yet sent to the platforms. Telegram and LinkedIn publishers post text only; attaching the image needs a per-platform upload step, which is the next honest step if he wants pictures to actually publish.
 
+## Phase 18, Free public deployment and configuration docs (implemented, in review)
+
+- `render.yaml`: free Render web service for the API. The build installs dev dependencies, builds the API, applies the Prisma migrations and seeds the demo account; `/health` is the health check; secrets are prompted in the dashboard and never committed.
+- Hosting platforms inject the port as `PORT`; `validateEnv` now uses it when `API_PORT` is unset, with tests for both orders.
+- `CORS_ORIGIN` (comma-separated, trailing slashes tolerated) plus `enableCors` in `main.ts`, so a Cloudflare Pages dashboard can call the API. Unset stays same-origin only, which is what local development gets through the Vite proxy.
+- Web: `VITE_API_BASE_URL` (read at build time) so a deployed bundle calls the API origin instead of the dev proxy; `apps/web/.env.example` documents it.
+- `npm run db:seed` can also create demo content (`SEED_DEMO_DATA=1`): one campaign and four posts in draft, ready, pending-approval and scheduled states, so a public demo is not empty.
+- Docs: `.env.example` rewritten with every variable, what it is and exactly where to get it; new `docs/deployment.md` (Neon, Render, Cloudflare Pages click by click, free-plan limits, demo limitations, troubleshooting, alternatives); new `docs/ai-workflow.md` (operations, request path, prompt versions, mock provider, plugging in a real provider with free options); README rewritten with configuration, deployment and API surface.
+- Fixed stale text in `docs/ai-assistant.md` that still said `writing-v1`.
+- Not done: the worker in the demo (Render's free plan has no background workers, so scheduled publishing stays off), images attached on publish, automatic weekly summary sending.
+
 ## Open decisions to resolve before their phase
 
 - Publishing images: the media card stores and shows images, but publishers still send text only. Telegram can send a photo by URL; LinkedIn needs an image upload call first. Worth deciding before promising pictures in posts.
 - Multi-user approval: the approval flow is single-user today (the same person requests and approves). Real reviewers need user accounts and a role, which is the next thing to decide if he wants it.
 - Rich-text editor: Phase 9 shipped a plain-text editor on purpose (all platforms take plain text); revisit if formatting is needed.
 - Real AI provider: access, pricing, privacy, Arabic quality (still open after Phase 8; criteria in ai-assistant.md).
+
+- Deploying the worker on a free tier: scheduled publishing needs a long-lived process plus Redis. Options are a host with a free background worker, or a scheduled job that runs the worker's sweep. Decide only if the demo should publish on a schedule.
+- Demo data reset: the public demo's Neon branch is throwaway. Decide whether it needs a scheduled reset (a free Neon branch reset, or a cron in the deploy pipeline) or whether "anyone can register, data may vanish" is enough.
