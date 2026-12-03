@@ -122,6 +122,7 @@ describe('small helpers', () => {
     expect(parseRoute('#/posts?campaign=1')).toEqual({ name: 'posts' });
     expect(parseRoute('#/campaigns')).toEqual({ name: 'campaigns' });
     expect(parseRoute('#/calendar')).toEqual({ name: 'calendar' });
+    expect(parseRoute('#/templates')).toEqual({ name: 'templates' });
     expect(parseRoute('')).toEqual({ name: 'home' });
   });
 
