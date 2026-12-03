@@ -39,6 +39,14 @@ The analytics are computed in the browser from the latest 100 posts (the API pag
 - **Hashtags** is a new AI operation (`HASHTAGS`, prompt version `writing-v2`). The mock provider is rule-based: it keeps the hashtags already in the post, then adds keyword-derived tags (Latin and Arabic, stopwords removed, at most ten). The response is validated like every other operation (each tag matches `#word`, no duplicates, at most ten), and "Add them to the post" goes through the normal accept flow, so it is a new version the user can undo.
 - **Best time** is computed in the browser from the user's own posts (`bestPublishTime`): the most common scheduled hour once there are at least three, otherwise a neutral 10:00. The publishing form shows it with a "Use" button that fills the next occurrence of that hour (`nextSlot`). There is no engagement data to learn from, and the UI says where the number comes from.
 
+## Approval flow (Phase 15)
+
+- Posts gained two statuses: `PENDING_APPROVAL` and `APPROVED`. The rules live in `apps/api/src/posts/post-rules.ts` and mirror on the client in `NEXT_STATUSES` (`apps/web/src/lib.ts`): READY can ask for approval, a pending post can be approved, sent back to DRAFT for changes, or withdrawn to READY, and only an APPROVED post (or READY, when no approval was asked for) can be scheduled. DRAFT cannot skip to approval and a pending post cannot skip to SCHEDULED.
+- `POST /posts/:id/status` takes an optional `note` (max 500 characters). The post stores `approvalNote`, `approvalRequestedAt` and `approvedAt`; the note survives a send-back so the writer can see what to change. Migration: `20261203190000_approval_flow`.
+- The publishing card shows the round: "Waiting for approval since ...", "Approved ...", and "Reviewer note: ...". A note box appears for READY (request) and PENDING_APPROVAL (approve or request changes).
+- A pending post is not editable (`isEditable` covers DRAFT and READY only), so the writing workspace locks it until the round ends.
+- Approval is optional and single-user for now: the same person can request and approve. A real multi-user reviewer role needs user accounts beyond the demo token, which is an open decision.
+
 ## Calendar (Phase 12)
 
 - `#/calendar` shows a six-week monthly grid (Monday first) of posts that have a scheduled time, with the time of day and target platforms on each chip. A post is placed on its local day; the current month is counted in the header.
