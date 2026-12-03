@@ -39,6 +39,13 @@ The analytics are computed in the browser from the latest 100 posts (the API pag
 - **Hashtags** is a new AI operation (`HASHTAGS`, prompt version `writing-v2`). The mock provider is rule-based: it keeps the hashtags already in the post, then adds keyword-derived tags (Latin and Arabic, stopwords removed, at most ten). The response is validated like every other operation (each tag matches `#word`, no duplicates, at most ten), and "Add them to the post" goes through the normal accept flow, so it is a new version the user can undo.
 - **Best time** is computed in the browser from the user's own posts (`bestPublishTime`): the most common scheduled hour once there are at least three, otherwise a neutral 10:00. The publishing form shows it with a "Use" button that fills the next occurrence of that hour (`nextSlot`). There is no engagement data to learn from, and the UI says where the number comes from.
 
+## Weekly summary (Phase 16)
+
+- `GET /reports/weekly` returns the summary text without sending anything; `POST /reports/weekly` sends it to the user's Telegram chat and reports whether it went out.
+- The text is built by `buildWeeklySummary` in `apps/api/src/reports/reports.module.ts` from counts over the last seven days: posts written, published deliveries per platform, failed deliveries, posts scheduled ahead, posts waiting for approval and the number of days with a publication. The builder is pure, so its tests need no database.
+- Sending reuses `TelegramPublisher`, so the same honest classification applies (a missing token is reported as "Telegram is not set up", an ambiguous network failure is never claimed as sent). The idempotency key is one per user per week.
+- The Analytics page has the button and shows the exact text that was sent (or would be). It is a manual button today; a scheduled weekly send belongs in the worker, which already runs on BullMQ, and is the natural next step if he wants it automatic.
+
 ## Approval flow (Phase 15)
 
 - Posts gained two statuses: `PENDING_APPROVAL` and `APPROVED`. The rules live in `apps/api/src/posts/post-rules.ts` and mirror on the client in `NEXT_STATUSES` (`apps/web/src/lib.ts`): READY can ask for approval, a pending post can be approved, sent back to DRAFT for changes, or withdrawn to READY, and only an APPROVED post (or READY, when no approval was asked for) can be scheduled. DRAFT cannot skip to approval and a pending post cannot skip to SCHEDULED.
