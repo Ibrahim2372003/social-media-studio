@@ -76,6 +76,25 @@ export interface PostMedia {
   createdAt: string;
 }
 
+/** What the API hands the browser so it can upload the file to the media store itself. */
+export interface MediaSignature {
+  cloudName: string;
+  apiKey: string;
+  timestamp: string;
+  folder: string;
+  signature: string;
+  uploadUrl: string;
+  maxBytes: number;
+  allowedTypes: string[];
+}
+
+/** The store's answer to a direct upload, before the API records it. */
+export interface StoredUpload {
+  publicId: string;
+  url: string;
+  bytes: number;
+}
+
 export interface Post {
   id: string;
   campaignId: string | null;
@@ -323,6 +342,15 @@ export const api = {
       targetPlatforms?: Platform[];
     },
   ) => request<Post>(`/posts/${id}`, { method: 'PATCH', body }),
+  /** Asks for a signature so the browser can upload the file straight to the store. */
+  mediaSignature: (postId: string) =>
+    request<MediaSignature>(`/posts/${postId}/media/signature`, { method: 'POST' }),
+  /** Records a direct upload the browser made; the bytes never reach the API. */
+  registerMedia: (
+    postId: string,
+    body: { publicId: string; url: string; contentType: string; filename: string; bytes: number },
+  ) => request<PostMedia>(`/posts/${postId}/media/register`, { method: 'POST', body }),
+  /** Base64 upload through the API, kept for tests and clients that cannot upload directly. */
   uploadMedia: (postId: string, body: { filename: string; contentType: string; data: string }) =>
     request<PostMedia>(`/posts/${postId}/media`, { method: 'POST', body }),
   deleteMedia: (postId: string, mediaId: string) =>
