@@ -7,6 +7,7 @@ import {
   type AiRequest,
   type AlternativesResult,
   type ExplainResult,
+  type HashtagsResult,
   type ReviewIssue,
   type ReviewResult,
   type TextResult,
@@ -253,6 +254,109 @@ function adapt(request: AiRequest): TextResult {
   return { text, notes: notes.length > 0 ? notes : [`Already fits ${platform}.`] };
 }
 
+const STOPWORDS = new Set([
+  'the',
+  'and',
+  'for',
+  'with',
+  'this',
+  'that',
+  'from',
+  'your',
+  'you',
+  'are',
+  'was',
+  'have',
+  'has',
+  'not',
+  'but',
+  'our',
+  'out',
+  'its',
+  'into',
+  'they',
+  'them',
+  'will',
+  'just',
+  'about',
+  'after',
+  'before',
+  'when',
+  'what',
+  'who',
+  'how',
+  'why',
+  'all',
+  'any',
+  'can',
+  'may',
+  'new',
+  'now',
+  'one',
+  'two',
+  'via',
+  'per',
+  'من',
+  'في',
+  'على',
+  'عن',
+  'إلى',
+  'الى',
+  'هذا',
+  'هذه',
+  'اللي',
+  'التي',
+  'الذي',
+  'مع',
+  'كل',
+  'بعد',
+  'قبل',
+  'عشان',
+  'على',
+  'او',
+  'أو',
+]);
+
+/** Latin and Arabic words of three letters or more, minus stopwords. */
+function keywords(text: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of text.match(/[\p{L}\p{N}_]+/gu) ?? []) {
+    const word = raw.toLowerCase();
+    if (word.length < 3 || STOPWORDS.has(word) || seen.has(word)) continue;
+    if (/^https?$/.test(word)) continue;
+    seen.add(word);
+    out.push(word);
+  }
+  return out;
+}
+
+/** Rule-based hashtag suggestion: keeps the post's own tags, adds keywords. */
+export function suggestHashtags(input: string): HashtagsResult {
+  const existing = extractHashtags(input);
+  const notes: string[] = [];
+  const tags: string[] = [];
+  const seen = new Set<string>();
+  for (const tag of existing) {
+    const key = tag.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      tags.push(tag);
+    }
+  }
+  if (existing.length > 0) notes.push(`Kept ${existing.length} hashtag(s) already in the post.`);
+  for (const word of keywords(input)) {
+    if (tags.length >= 10) break;
+    const tag = `#${word}`;
+    if (!seen.has(tag.toLowerCase())) {
+      seen.add(tag.toLowerCase());
+      tags.push(tag);
+    }
+  }
+  if (tags.length === 0) notes.push('The post has no words to build hashtags from.');
+  return { hashtags: tags.slice(0, 10), notes };
+}
+
 /**
  * Deterministic provider with no network access. It is the default, used by
  * tests and local development, and it is honest about being rule-based: it
@@ -276,6 +380,8 @@ export class MockAIProvider implements AIWritingProvider {
         return alternatives(request);
       case 'ADAPT':
         return adapt(request);
+      case 'HASHTAGS':
+        return suggestHashtags(request.text);
     }
   }
 }
