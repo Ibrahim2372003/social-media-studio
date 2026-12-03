@@ -259,6 +259,41 @@ export function monthLabel(year: number, month: number): string {
   });
 }
 
+export interface BestTime {
+  hour: number;
+  minute: number;
+  /** "history" when it comes from the user's own scheduled times. */
+  basis: 'history' | 'default';
+  samples: number;
+}
+
+/**
+ * Suggested posting time: the most common hour among the user's own scheduled
+ * posts once there are at least three, otherwise a neutral 10:00 default.
+ */
+export function bestPublishTime(posts: Post[]): BestTime {
+  const hours = posts.filter((p) => p.scheduledAt).map((p) => new Date(p.scheduledAt!).getHours());
+  if (hours.length < 3) return { hour: 10, minute: 0, basis: 'default', samples: hours.length };
+  const counts = new Map<number, number>();
+  for (const h of hours) counts.set(h, (counts.get(h) ?? 0) + 1);
+  let best = hours[0]!;
+  let bestCount = 0;
+  for (const [hour, count] of [...counts.entries()].sort((a, b) => a[0] - b[0])) {
+    if (count > bestCount) {
+      best = hour;
+      bestCount = count;
+    }
+  }
+  return { hour: best, minute: 0, basis: 'history', samples: hours.length };
+}
+
+/** Next occurrence of hour:minute, today if still ahead, else tomorrow. */
+export function nextSlot(hour: number, minute: number, now: Date = new Date()): string {
+  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute, 0, 0);
+  if (at.getTime() <= now.getTime()) at.setDate(at.getDate() + 1);
+  return toLocalInput(at.toISOString());
+}
+
 export function newIdempotencyKey(): string {
   return `ui-${crypto.randomUUID()}`;
 }
