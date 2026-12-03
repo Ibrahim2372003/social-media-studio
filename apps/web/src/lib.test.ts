@@ -3,9 +3,11 @@ import type { Post } from './api';
 import {
   computeAnalytics,
   limitStatuses,
+  bestPublishTime,
   monthGrid,
   monthLabel,
   moveToDay,
+  nextSlot,
   parseRoute,
   postsByDay,
   postTitle,
@@ -178,5 +180,37 @@ describe('calendar helpers', () => {
 
   it('labels a month with its name and year', () => {
     expect(monthLabel(2026, 11)).toMatch(/December 2026/);
+  });
+});
+
+describe('best time suggestions', () => {
+  it('defaults to 10:00 until there are three scheduled posts', () => {
+    const two = [
+      post({ scheduledAt: '2026-12-03T07:00:00' }),
+      post({ scheduledAt: '2026-12-04T07:00:00' }),
+    ];
+    expect(bestPublishTime(two)).toMatchObject({ hour: 10, basis: 'default', samples: 2 });
+  });
+
+  it('follows the most common hour once there is history, earliest hour on a tie', () => {
+    const many = [
+      post({ scheduledAt: '2026-12-03T18:00:00' }),
+      post({ scheduledAt: '2026-12-04T18:00:00' }),
+      post({ scheduledAt: '2026-12-05T09:00:00' }),
+    ];
+    expect(bestPublishTime(many)).toMatchObject({ hour: 18, basis: 'history', samples: 3 });
+    const tie = [
+      post({ scheduledAt: '2026-12-03T09:00:00' }),
+      post({ scheduledAt: '2026-12-04T20:00:00' }),
+      post({ scheduledAt: '2026-12-05T09:00:00' }),
+      post({ scheduledAt: '2026-12-06T20:00:00' }),
+    ];
+    expect(bestPublishTime(tie).hour).toBe(9);
+  });
+
+  it('nextSlot always returns a future local datetime value', () => {
+    const now = new Date(2026, 11, 3, 12, 0);
+    expect(nextSlot(18, 0, now)).toBe('2026-12-03T18:00');
+    expect(nextSlot(9, 0, now)).toBe('2026-12-04T09:00');
   });
 });
