@@ -50,6 +50,17 @@ export interface PostVersion {
   createdAt: string;
 }
 
+export interface PostMedia {
+  id: string;
+  url: string;
+  filename: string;
+  contentType: string;
+  bytes: number;
+  /** True when the upload never left the process (local/test runs). */
+  mock: boolean;
+  createdAt: string;
+}
+
 export interface Post {
   id: string;
   campaignId: string | null;
@@ -63,6 +74,7 @@ export interface Post {
   createdAt: string;
   updatedAt: string;
   currentVersion: PostVersion | null;
+  media?: PostMedia[];
 }
 
 export interface Delivery {
@@ -296,6 +308,12 @@ export const api = {
       targetPlatforms?: Platform[];
     },
   ) => request<Post>(`/posts/${id}`, { method: 'PATCH', body }),
+  uploadMedia: (postId: string, body: { filename: string; contentType: string; data: string }) =>
+    request<PostMedia>(`/posts/${postId}/media`, { method: 'POST', body }),
+  deleteMedia: (postId: string, mediaId: string) =>
+    request<{ id: string; deleted: boolean }>(`/posts/${postId}/media/${mediaId}`, {
+      method: 'DELETE',
+    }),
   weeklySummary: () => request<{ text: string }>('/reports/weekly'),
   sendWeeklySummary: () =>
     request<{ text: string; sent: boolean; message?: string }>('/reports/weekly', {
