@@ -40,6 +40,12 @@ The analytics are computed in the browser from the latest 100 posts (the API pag
 - Dragging a chip to another day reschedules the post with `POST /posts/:id/status` (`SCHEDULED` to `SCHEDULED`), keeping the time of day. The API allows that move only while the post has no deliveries: once the worker has handed it to a publisher the calendar refuses to move it, so the grid never promises something the scheduler will not honor.
 - Clicking a chip opens the writing workspace. Drafts and READY posts without a scheduled time do not appear; scheduling happens in the workspace.
 
+## Templates (Phase 13)
+
+- `#/templates` lists the ready-made formats in `src/templates.ts` (project launch in English and Arabic, technical tip, weekly recap, behind the scenes, thank you, hiring/collaboration). Each card shows the platforms it targets and a preview of its first line.
+- "Use template" creates a draft with the template text and platforms already set and opens the writing workspace. Templates are plain text with bracketed placeholders; nothing is locked.
+- The list is static data, so there is no API or migration. A test checks every template fits the character limit of every platform it targets.
+
 ## Onboarding and pagination (Phase 11)
 
 - **Tour.** On their first visit (after signing in) users get a guided tour: a small card that walks through Posts, Campaigns, the writing workspace, the AI panel and publishing, Analytics and the Guide page. It can be skipped or finished, is remembered in `localStorage` (`studio.tourSeen`), navigates the app as it goes, and can be restarted from the Guide page. It is built with React and Tailwind only - no tour library.
