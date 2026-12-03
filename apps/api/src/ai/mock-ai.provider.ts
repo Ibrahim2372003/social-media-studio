@@ -92,6 +92,9 @@ export function correctText(input: string): TextResult {
   );
   text = text.replace(/\uE000(\d+)\uE000/g, (_m, i: string) => urls[Number(i)]!);
   text = text.trim();
+  // Whitespace at the edges changes nothing a reader can see, so it is not worth
+  // offering as a suggestion: say the text already reads fine.
+  if (text === input.trim()) return { text: input, notes: ['No changes needed.'] };
   return { text, notes };
 }
 
