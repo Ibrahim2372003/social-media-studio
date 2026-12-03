@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError, errorMessage, fetchHealth, loadTokens, onSessionEnded } from './api';
+import {
+  api,
+  apiBase,
+  ApiError,
+  errorMessage,
+  fetchHealth,
+  loadTokens,
+  onSessionEnded,
+} from './api';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -93,5 +101,29 @@ describe('api client', () => {
     await api.publish('p', 'key-1');
     const init = fetchMock.mock.calls[0]![1] as { headers: Record<string, string> };
     expect(init.headers['Idempotency-Key']).toBe('key-1');
+  });
+});
+
+describe('API base', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('falls back to /api so the dev proxy keeps working', () => {
+    expect(apiBase()).toBe('/api');
+  });
+
+  it('uses VITE_API_BASE_URL in a deployed build', () => {
+    vi.stubEnv('VITE_API_BASE_URL', 'https://social-media-studio-api.onrender.com/');
+    expect(apiBase()).toBe('https://social-media-studio-api.onrender.com');
+  });
+
+  it('sends requests to the configured origin', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', 'https://api.example.com');
+    const body = { status: 'ok', uptimeSeconds: 1, timestamp: '2026-01-01T00:00:00.000Z' };
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => body });
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(fetchHealth()).resolves.toEqual(body);
+    expect(fetchMock.mock.calls[0]![0]).toBe('https://api.example.com/health');
   });
 });

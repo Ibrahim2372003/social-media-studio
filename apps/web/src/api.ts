@@ -1,3 +1,18 @@
+/**
+ * Where the API lives. Development keeps `/api`, which the Vite dev server
+ * proxies to the API; a deployed build sets `VITE_API_BASE_URL` to the API's
+ * public origin (see apps/web/.env.example).
+ */
+export function apiBase(): string {
+  const configured = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+  return configured && configured.length > 0 ? configured.replace(/\/+$/, '') : '/api';
+}
+
+/** Joins the API base with a path that starts with a slash. */
+export function apiUrl(path: string): string {
+  return `${apiBase()}${path}`;
+}
+
 export interface HealthResponse {
   status: 'ok';
   uptimeSeconds: number;
@@ -5,7 +20,7 @@ export interface HealthResponse {
 }
 
 export async function fetchHealth(): Promise<HealthResponse> {
-  const res = await fetch('/api/health');
+  const res = await fetch(apiUrl('/health'));
   if (!res.ok) {
     throw new Error(`Health check failed with status ${res.status}`);
   }
@@ -192,7 +207,7 @@ async function refreshTokens(): Promise<boolean> {
   if (!current) return false;
   refreshing ??= (async () => {
     try {
-      const res = await fetch('/api/auth/refresh', {
+      const res = await fetch(apiUrl('/auth/refresh'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: current.refreshToken }),
@@ -219,7 +234,7 @@ async function request<T>(
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
   const tokens = loadTokens();
   if (init.auth !== false && tokens) headers.Authorization = `Bearer ${tokens.accessToken}`;
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(apiUrl(path), {
     method: init.method ?? 'GET',
     headers,
     body: init.body === undefined ? undefined : JSON.stringify(init.body),

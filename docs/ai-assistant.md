@@ -54,7 +54,7 @@ provider is called, and `count` is capped at 5.
 ## Prompt versioning
 
 `prompts.ts` holds the versioned templates a model-backed provider uses
-(`AI_PROMPT_VERSION`, currently `writing-v1`). The post text is fenced and
+(`AI_PROMPT_VERSION`, currently `writing-v2`; see [ai-workflow.md](ai-workflow.md)). The post text is fenced and
 labelled as data so it cannot act as instructions. Change a template only
 together with the version string; every response reports the version used.
 

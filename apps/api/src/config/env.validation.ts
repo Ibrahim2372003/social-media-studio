@@ -23,6 +23,16 @@ export class EnvironmentVariables {
   @IsString()
   DATABASE_URL?: string;
 
+  /**
+   * Browser origins allowed to call the API, comma-separated. Unset means
+   * same-origin only (local development proxies through Vite). A deployment
+   * sets it to the dashboard's origin, for example
+   * `https://social-media-studio.pages.dev`.
+   */
+  @IsOptional()
+  @IsString()
+  CORS_ORIGIN?: string;
+
   @IsString()
   JWT_ACCESS_SECRET: string = DEV_JWT_SECRET;
 
@@ -155,8 +165,25 @@ export class EnvironmentVariables {
  * Validates configuration at startup so a bad environment fails fast.
  * Database, queue and integration settings join this list with their phases.
  */
+/**
+ * Splits `CORS_ORIGIN` into the list `enableCors` takes. Blank entries are
+ * dropped, so an unset or empty value means "no cross-origin browser access".
+ */
+export function parseCorsOrigins(value: string | undefined): string[] {
+  return (value ?? '')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter((origin) => origin.length > 0);
+}
+
 export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {
-  const validated = plainToInstance(EnvironmentVariables, config, {
+  // Hosting platforms (Render, Heroku, Fly) inject the port to listen on as
+  // PORT. Honour it when the app's own API_PORT is not set.
+  const withPort =
+    config.API_PORT === undefined && config.PORT !== undefined
+      ? { ...config, API_PORT: config.PORT }
+      : config;
+  const validated = plainToInstance(EnvironmentVariables, withPort, {
     enableImplicitConversion: true,
   });
   const errors = validateSync(validated, { skipMissingProperties: false });
