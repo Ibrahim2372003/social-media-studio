@@ -108,6 +108,12 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - API: `SCHEDULED -> SCHEDULED` is now a legal transition, accepted only with a valid future `scheduledAt` and only while the post has no deliveries (`changeStatus`), so a post that is already publishing cannot be silently moved. Unit and e2e tests cover both the allowed move and the refusal.
 - No migration, no new dependencies.
 
+## Phase 13, Post templates (implemented, in review)
+
+- `#/templates` page and `src/templates.ts`: seven ready-made formats (launch in English and Arabic, technical tip, weekly recap, behind the scenes, thank you, hiring/collaboration) with target platforms and bracketed placeholders.
+- "Use template" creates a draft through the existing `POST /posts` and opens the workspace. No API change, no migration, no new dependencies.
+- Tests: template integrity, per-platform length limits, Arabic coverage and preview shortening.
+
 ## Open decisions to resolve before their phase
 
 - Rich-text editor: Phase 9 shipped a plain-text editor on purpose (all platforms take plain text); revisit if formatting is needed.
