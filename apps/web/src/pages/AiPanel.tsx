@@ -6,6 +6,7 @@ import {
   type AiSuggestion,
   type AlternativesResult,
   type ExplainResult,
+  type HashtagsResult,
   type Platform,
   type Post,
   type ReviewResult,
@@ -21,6 +22,7 @@ const OPS: { op: AiOperation; label: string }[] = [
   { op: 'EXPLAIN', label: 'Explain' },
   { op: 'ALTERNATIVES', label: 'Alternatives' },
   { op: 'ADAPT', label: 'Adapt' },
+  { op: 'HASHTAGS', label: 'Hashtags' },
 ];
 
 export function AiPanel({
@@ -231,6 +233,47 @@ function Suggestion({
           <p className="text-slate-600">Mentions: {r.mentions.join(' ')}</p>
         )}
         {r.urls.length > 0 && <p className="break-all text-slate-600">Links: {r.urls.join(' ')}</p>}
+        {meta}
+        {controls()}
+      </div>
+    );
+  }
+  if (s.operation === 'HASHTAGS') {
+    const r = s.result as HashtagsResult;
+    return (
+      <div className="mt-4 border-t border-slate-100 pt-3">
+        {r.hashtags.length === 0 ? (
+          <p className="text-sm text-slate-500">No hashtags suggested for this text.</p>
+        ) : (
+          <ul className="flex flex-wrap gap-2">
+            {r.hashtags.map((tag) => (
+              <li
+                key={tag}
+                className="rounded-full bg-indigo-50 px-2 py-0.5 text-sm font-medium text-indigo-700"
+                dir="auto"
+              >
+                {tag}
+              </li>
+            ))}
+          </ul>
+        )}
+        {r.notes.length > 0 && (
+          <ul className="mt-2 space-y-0.5 text-xs text-slate-500">
+            {r.notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        )}
+        {r.hashtags.length > 0 && (
+          <button
+            type="button"
+            className={`${btnPrimary} mt-3`}
+            disabled={!canAccept || accepting}
+            onClick={() => onAccept(`${s.original.trimEnd()}\n\n${r.hashtags.join(' ')}`)}
+          >
+            Add them to the post
+          </button>
+        )}
         {meta}
         {controls()}
       </div>
