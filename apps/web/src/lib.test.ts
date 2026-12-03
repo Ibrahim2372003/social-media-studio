@@ -3,7 +3,11 @@ import type { Post } from './api';
 import {
   computeAnalytics,
   limitStatuses,
+  monthGrid,
+  monthLabel,
+  moveToDay,
   parseRoute,
+  postsByDay,
   postTitle,
   textDirection,
   toLocalInput,
@@ -117,6 +121,7 @@ describe('small helpers', () => {
     expect(parseRoute('#/posts/abc')).toEqual({ name: 'workspace', id: 'abc' });
     expect(parseRoute('#/posts?campaign=1')).toEqual({ name: 'posts' });
     expect(parseRoute('#/campaigns')).toEqual({ name: 'campaigns' });
+    expect(parseRoute('#/calendar')).toEqual({ name: 'calendar' });
     expect(parseRoute('')).toEqual({ name: 'home' });
   });
 
@@ -128,5 +133,49 @@ describe('small helpers', () => {
   it('formats a local datetime input value', () => {
     expect(toLocalInput(null)).toBe('');
     expect(toLocalInput('2026-06-01T10:30:00.000Z')).toMatch(/^2026-06-01T\d\d:30$/);
+  });
+});
+
+describe('calendar helpers', () => {
+  it('builds six weeks starting on Monday and marks the month', () => {
+    // December 2026 starts on a Tuesday.
+    const weeks = monthGrid(2026, 11, new Date(2026, 11, 3));
+    expect(weeks).toHaveLength(6);
+    expect(weeks[0]!.map((d) => d.key)).toEqual([
+      '2026-11-30',
+      '2026-12-01',
+      '2026-12-02',
+      '2026-12-03',
+      '2026-12-04',
+      '2026-12-05',
+      '2026-12-06',
+    ]);
+    expect(weeks[0]![0]!.inMonth).toBe(false);
+    expect(weeks[0]![1]!.inMonth).toBe(true);
+    expect(weeks[0]![3]!.isToday).toBe(true);
+  });
+
+  it('groups scheduled posts by local day and sorts by time', () => {
+    const late = post({ scheduledAt: '2026-12-03T18:00:00.000Z' });
+    const early = post({ scheduledAt: '2026-12-03T06:00:00.000Z' });
+    const undated = post({ scheduledAt: null });
+    const map = postsByDay([late, early, undated]);
+    const day = map.get('2026-12-03')!;
+    expect(day.map((p) => p.id)).toEqual([early.id, late.id]);
+    expect([...map.keys()]).toHaveLength(1);
+  });
+
+  it('moves a post to another day keeping its local time', () => {
+    const iso = new Date('2026-12-03T09:15:00').toISOString();
+    const moved = new Date(moveToDay(iso, '2026-12-10'));
+    expect(moved.getFullYear()).toBe(2026);
+    expect(moved.getMonth()).toBe(11);
+    expect(moved.getDate()).toBe(10);
+    expect(moved.getHours()).toBe(9);
+    expect(moved.getMinutes()).toBe(15);
+  });
+
+  it('labels a month with its name and year', () => {
+    expect(monthLabel(2026, 11)).toMatch(/December 2026/);
   });
 });

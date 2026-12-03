@@ -16,7 +16,9 @@ export const MAX_CONTENT_LENGTH = 63206;
 const TRANSITIONS: Record<PostStatus, PostStatus[]> = {
   DRAFT: ['READY', 'ARCHIVED'],
   READY: ['DRAFT', 'SCHEDULED', 'ARCHIVED'],
-  SCHEDULED: ['DRAFT', 'READY', 'ARCHIVED'],
+  // SCHEDULED -> SCHEDULED is a reschedule (new scheduledAt) and is only
+  // allowed while nothing has been handed to a publisher yet; see changeStatus.
+  SCHEDULED: ['DRAFT', 'READY', 'SCHEDULED', 'ARCHIVED'],
   ARCHIVED: ['DRAFT'],
 };
 

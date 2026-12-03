@@ -181,6 +181,84 @@ export function postTitle(post: Post): string {
   return text.length > 80 ? `${text.slice(0, 80)}…` : text;
 }
 
+export interface CalendarDay {
+  /** Local date key, yyyy-mm-dd. */
+  key: string;
+  /** Day of month. */
+  day: number;
+  /** False for the leading/trailing days that belong to the neighbour month. */
+  inMonth: boolean;
+  isToday: boolean;
+}
+
+function dayKey(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/**
+ * Six weeks of days covering the month, Monday first. Always 42 cells so the
+ * grid does not jump between months.
+ */
+export function monthGrid(year: number, month: number, now: Date = new Date()): CalendarDay[][] {
+  const first = new Date(year, month, 1);
+  const mondayOffset = (first.getDay() + 6) % 7;
+  const start = new Date(year, month, 1 - mondayOffset);
+  const todayKey = dayKey(now);
+  const weeks: CalendarDay[][] = [];
+  for (let w = 0; w < 6; w++) {
+    const week: CalendarDay[] = [];
+    for (let d = 0; d < 7; d++) {
+      const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + w * 7 + d);
+      const key = dayKey(date);
+      week.push({
+        key,
+        day: date.getDate(),
+        inMonth: date.getMonth() === month,
+        isToday: key === todayKey,
+      });
+    }
+    weeks.push(week);
+  }
+  return weeks;
+}
+
+/** Local yyyy-mm-dd key for an ISO timestamp. */
+export function localDayKey(iso: string): string {
+  return dayKey(new Date(iso));
+}
+
+/** Posts with a scheduled time, grouped by local day. */
+export function postsByDay(posts: Post[]): Map<string, Post[]> {
+  const map = new Map<string, Post[]>();
+  for (const post of posts) {
+    if (!post.scheduledAt) continue;
+    const key = localDayKey(post.scheduledAt);
+    const list = map.get(key) ?? [];
+    list.push(post);
+    map.set(key, list);
+  }
+  for (const list of map.values()) {
+    list.sort((a, b) => new Date(a.scheduledAt!).getTime() - new Date(b.scheduledAt!).getTime());
+  }
+  return map;
+}
+
+/** Same time of day, new calendar day (local). */
+export function moveToDay(iso: string, targetKey: string): string {
+  const source = new Date(iso);
+  const [y, m, d] = targetKey.split('-').map(Number);
+  const moved = new Date(y!, m! - 1, d!, source.getHours(), source.getMinutes(), 0, 0);
+  return moved.toISOString();
+}
+
+export function monthLabel(year: number, month: number): string {
+  return new Date(year, month, 1).toLocaleDateString(undefined, {
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
 export function newIdempotencyKey(): string {
   return `ui-${crypto.randomUUID()}`;
 }
@@ -191,6 +269,7 @@ export function parseRoute(hash: string): { name: string; id?: string } {
   if (parts[0] === 'posts') return { name: 'posts' };
   if (parts[0] === 'campaigns') return { name: 'campaigns' };
   if (parts[0] === 'analytics') return { name: 'analytics' };
+  if (parts[0] === 'calendar') return { name: 'calendar' };
   if (parts[0] === 'guide') return { name: 'guide' };
   return { name: 'home' };
 }

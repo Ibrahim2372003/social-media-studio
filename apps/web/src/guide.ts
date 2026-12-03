@@ -149,6 +149,18 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     ],
   },
   {
+    id: 'calendar',
+    title: 'Plan with the calendar',
+    intro: 'See every scheduled post on a monthly grid.',
+    steps: [
+      'Open Calendar in the top bar. Each scheduled post appears on its day with its time and platforms.',
+      'Drag a post to another day to reschedule it; the time of day stays the same.',
+      'Use the arrows to change month and Today to come back.',
+      'A post that is already publishing cannot be moved - the calendar says so if you try.',
+      'To schedule a new post, write it and set SCHEDULED with a date in the writing workspace; it shows up here right away.',
+    ],
+  },
+  {
     id: 'analytics',
     title: 'Read the analytics',
     intro: 'A quick overview computed from your recent posts.',

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AuthGate, useSession } from './auth';
 import { parseRoute } from './lib';
 import { Analytics } from './pages/Analytics';
+import { Calendar } from './pages/Calendar';
 import { Campaigns } from './pages/Campaigns';
 import { Guide } from './pages/Guide';
 import { Posts } from './pages/Posts';
@@ -11,6 +12,7 @@ import { btnGhost } from './ui';
 
 const NAV = [
   { href: '#/posts', name: 'posts', label: 'Posts' },
+  { href: '#/calendar', name: 'calendar', label: 'Calendar' },
   { href: '#/campaigns', name: 'campaigns', label: 'Campaigns' },
   { href: '#/analytics', name: 'analytics', label: 'Analytics' },
   { href: '#/guide', name: 'guide', label: 'Guide' },
@@ -68,6 +70,8 @@ function Shell() {
           <Workspace postId={route.id} />
         ) : route.name === 'campaigns' ? (
           <Campaigns />
+        ) : route.name === 'calendar' ? (
+          <Calendar />
         ) : route.name === 'analytics' ? (
           <Analytics />
         ) : route.name === 'guide' ? (

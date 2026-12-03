@@ -130,6 +130,17 @@ export class PostsService {
   async changeStatus(userId: string, id: string, dto: ChangeStatusDto): Promise<PostView> {
     const post = await this.load(userId, id);
     assertTransition(post.status, dto.status);
+    // A reschedule is the one move that keeps the status. It only makes sense
+    // before anything was handed to a publisher, so refuse it once deliveries
+    // exist (the post is already publishing and the calendar must not lie).
+    if (post.status === 'SCHEDULED' && dto.status === 'SCHEDULED') {
+      const deliveries = await this.prisma.delivery.count({ where: { postId: id } });
+      if (deliveries > 0) {
+        throw new ConflictException(
+          'This post is already publishing; it can no longer be rescheduled.',
+        );
+      }
+    }
     const scheduledAt = dto.status === 'SCHEDULED' ? (dto.scheduledAt ?? null) : null;
     const content = post.versions[0]?.content ?? '';
     assertPublishable(dto.status, content, post.targetPlatforms, scheduledAt);
