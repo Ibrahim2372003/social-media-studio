@@ -1,6 +1,9 @@
 import {
   CloudinaryStorage,
   cloudinarySignature,
+  isOwnedCloudinaryUrl,
+  MAX_IMAGE_BYTES,
+  MediaClaimError,
   mediaStorageFromEnv,
   MockMediaStorage,
 } from './media.storage.js';
@@ -63,5 +66,102 @@ describe('MockMediaStorage', () => {
     expect(first.url).toBe(second.url);
     expect(first.url).toMatch(/^https:\/\/mock\.invalid\/media\/user-1\/[0-9a-f]{16}\.png$/);
     expect(first.mock).toBe(true);
+  });
+});
+
+describe('isOwnedCloudinaryUrl', () => {
+  const cloud = 'demo-cloud';
+  const folder = 'social-media-studio/user-1';
+  const good = `https://res.cloudinary.com/demo-cloud/image/upload/v1712/${folder}/photo.jpg`;
+
+  it('accepts an upload inside the owner folder', () => {
+    expect(isOwnedCloudinaryUrl(good, cloud, folder)).toBe(true);
+  });
+
+  it('rejects another cloud, another kind, another folder and non-URLs', () => {
+    expect(isOwnedCloudinaryUrl(good.replace('demo-cloud', 'other'), cloud, folder)).toBe(false);
+    expect(
+      isOwnedCloudinaryUrl(good.replace('/image/upload/', '/video/upload/'), cloud, folder),
+    ).toBe(false);
+    expect(
+      isOwnedCloudinaryUrl(good.replace(folder, 'social-media-studio/user-2'), cloud, folder),
+    ).toBe(false);
+    expect(isOwnedCloudinaryUrl('https://example.com/photo.jpg', cloud, folder)).toBe(false);
+    expect(isOwnedCloudinaryUrl('not a url', cloud, folder)).toBe(false);
+  });
+});
+
+describe('CloudinaryStorage direct uploads', () => {
+  const storage = new CloudinaryStorage({
+    cloudName: 'demo-cloud',
+    apiKey: 'key',
+    apiSecret: 'secret',
+    folder: 'social-media-studio',
+  });
+
+  it('signs an upload that can only write inside the owner folder', async () => {
+    const signed = await storage.sign('user-1');
+    expect(signed.folder).toBe('social-media-studio/user-1');
+    expect(signed.uploadUrl).toBe('https://api.cloudinary.com/v1_1/demo-cloud/image/upload');
+    expect(signed.maxBytes).toBe(MAX_IMAGE_BYTES);
+    expect(signed.signature).toBe(
+      cloudinarySignature({ folder: signed.folder, timestamp: signed.timestamp }, 'secret'),
+    );
+  });
+
+  it('refuses a claim that is not one of our uploads, without calling the store', async () => {
+    await expect(
+      storage.claim('user-1', {
+        publicId: 'x/y',
+        url: 'https://example.com/a.png',
+        contentType: 'image/png',
+        filename: 'a.png',
+        bytes: 10,
+      }),
+    ).rejects.toBeInstanceOf(MediaClaimError);
+  });
+
+  it('refuses a claim whose public id sits in another folder', async () => {
+    const url =
+      'https://res.cloudinary.com/demo-cloud/image/upload/v1/social-media-studio/user-1/a.png';
+    await expect(
+      storage.claim('user-1', {
+        publicId: 'social-media-studio/user-2/a',
+        url,
+        contentType: 'image/png',
+        filename: 'a.png',
+        bytes: 10,
+      }),
+    ).rejects.toThrow(/another account/);
+  });
+});
+
+describe('MockMediaStorage direct uploads', () => {
+  const storage = new MockMediaStorage();
+
+  it('signs and claims its own uploads', async () => {
+    const signed = await storage.sign('user-1');
+    expect(signed.maxBytes).toBe(MAX_IMAGE_BYTES);
+    const claimed = await storage.claim('user-1', {
+      publicId: 'mock/a',
+      url: 'https://mock.invalid/media/user-1/a.png',
+      contentType: 'image/png',
+      filename: 'a.png',
+      bytes: 42,
+    });
+    expect(claimed.bytes).toBe(42);
+    expect(claimed.mock).toBe(true);
+  });
+
+  it('refuses an upload that belongs to another owner', async () => {
+    await expect(
+      storage.claim('user-1', {
+        publicId: 'mock/a',
+        url: 'https://mock.invalid/media/user-2/a.png',
+        contentType: 'image/png',
+        filename: 'a.png',
+        bytes: 42,
+      }),
+    ).rejects.toBeInstanceOf(MediaClaimError);
   });
 });

@@ -1,9 +1,5 @@
 # Social Media Studio
 
-**Live demo:** <https://hima-social-studio.pages.dev> · sign in with `demo@studio.app` / `Studio-demo-2026`
-
-The demo runs on free tiers, so the first load after a quiet spell can take up to a minute while the API wakes up. The account is seeded with throwaway demo data, so click around freely.
-
 An AI-powered social media management platform: create campaigns, write and review posts with an AI writing assistant (Modern Standard Arabic, Egyptian Arabic, English and mixed text), schedule them, and publish them reliably across platforms.
 
 > **Status: Phase 18 (free public deployment and configuration docs) in review.** The API has campaigns and posts with draft history on Prisma/PostgreSQL, JWT auth with refresh-token rotation, and a publishing engine with idempotency, per-destination deliveries, retries and reconciliation. A separate worker (BullMQ on Redis) publishes scheduled posts and recovers after crashes. Telegram and LinkedIn are real publishing destinations; the other platforms use a deterministic mock. Posts carry images (Cloudinary free tier), go through an optional approval round, and can be planned on a calendar with templates, hashtag and best-time suggestions. The dashboard is a React app with full RTL and mixed Arabic-English support.
@@ -96,17 +92,17 @@ Secrets belong in `.env` (git-ignored) or the hosting dashboard. Never in an iss
 
 ## API surface
 
-| Area       | Endpoints                                                                             |
-| ---------- | ------------------------------------------------------------------------------------- |
-| Health     | `GET /health`                                                                         |
-| Auth       | `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `GET /auth/me` |
-| Campaigns  | `GET/POST /campaigns`, `GET/PATCH/DELETE /campaigns/:id`                              |
-| Posts      | `GET/POST /posts`, `GET/PATCH/DELETE /posts/:id`, `GET /posts/:id/versions`           |
-| AI         | `POST /posts/:id/ai`                                                                  |
-| Media      | `POST /posts/:id/media`, `DELETE /posts/:id/media/:mediaId`                           |
-| Publishing | `POST /posts/:id/publish` (with `Idempotency-Key`), `GET /posts/:id/deliveries`       |
-| Deliveries | `GET /deliveries/:id`, `POST /deliveries/:id/retry`, `POST /deliveries/:id/reconcile` |
-| Reports    | `GET /reports/weekly`, `POST /reports/weekly`                                         |
+| Area       | Endpoints                                                                                                                        |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Health     | `GET /health`                                                                                                                    |
+| Auth       | `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `GET /auth/me`                                            |
+| Campaigns  | `GET/POST /campaigns`, `GET/PATCH/DELETE /campaigns/:id`                                                                         |
+| Posts      | `GET/POST /posts`, `GET/PATCH/DELETE /posts/:id`, `GET /posts/:id/versions`                                                      |
+| AI         | `POST /posts/:id/ai`                                                                                                             |
+| Media      | `POST /posts/:id/media/signature`, `POST /posts/:id/media/register`, `POST /posts/:id/media`, `DELETE /posts/:id/media/:mediaId` |
+| Publishing | `POST /posts/:id/publish` (with `Idempotency-Key`), `GET /posts/:id/deliveries`                                                  |
+| Deliveries | `GET /deliveries/:id`, `POST /deliveries/:id/retry`, `POST /deliveries/:id/reconcile`                                            |
+| Reports    | `GET /reports/weekly`, `POST /reports/weekly`                                                                                    |
 
 Full request and response shapes: Swagger at `/docs` on a running API. The ownership rule everywhere: scope every query to the user id from the verified access token, never to an id from the request body or query.
 

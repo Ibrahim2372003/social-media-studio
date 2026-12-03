@@ -130,6 +130,8 @@ Needs something you have not configured:
 - **Image upload**: set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and
   `CLOUDINARY_API_SECRET` (from <https://cloudinary.com/console>, free plan).
   Without them the upload returns a clear "media storage is not configured".
+  The browser uploads the file straight to Cloudinary with a signature the API
+  mints, so the API holds the credentials but never the image bytes.
 - **Scheduled publishing and automatic retries**: needs the worker, and Render's
   free plan has no background workers. The worker needs a Redis URL (Upstash has
   a free tier) and a host that runs long-lived processes. Not part of the demo.

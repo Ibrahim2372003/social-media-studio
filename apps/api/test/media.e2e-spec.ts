@@ -34,9 +34,9 @@ describeDb('Post media (database-backed e2e)', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication<NestExpressApplication>();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
-    // Mirrors main.ts: uploads are base64 JSON, so the parser needs room for them.
-    app.useBodyParser('json', { limit: '8mb' });
-    app.useBodyParser('urlencoded', { limit: '8mb', extended: true });
+    // Mirrors main.ts: the base64 route still travels in a JSON body.
+    app.useBodyParser('json', { limit: '14mb' });
+    app.useBodyParser('urlencoded', { limit: '14mb', extended: true });
     await app.init();
     prisma = app.get(PrismaService);
   });
@@ -79,7 +79,7 @@ describeDb('Post media (database-backed e2e)', () => {
 
   it('accepts an upload larger than the default 100 KB body limit', async () => {
     // A 300 KB image is about 400 KB of base64: over Express's 100 KB default, well
-    // under the 5 MB the service allows. This is the size a phone photo reaches.
+    // under the 10 MB the service allows. This is the size a phone photo reaches.
     const big = Buffer.alloc(300 * 1024, 7).toString('base64');
     const uploaded = await http()
       .post(`/posts/${postId}/media`)
@@ -112,6 +112,72 @@ describeDb('Post media (database-backed e2e)', () => {
       .set(auth(otherToken))
       .send({ filename: 'pixel.png', contentType: 'image/png', data: PNG_BASE64 })
       .expect(404);
+  });
+
+  it('signs a direct upload scoped to the post owner', async () => {
+    const me = await http().get('/auth/me').set(auth()).expect(200);
+    const signed = await http().post(`/posts/${postId}/media/signature`).set(auth()).expect(201);
+    expect(signed.body.uploadUrl).toContain('/image/upload');
+    expect(signed.body.folder).toBe(`mock/${me.body.id}`);
+    expect(signed.body.maxBytes).toBe(10 * 1024 * 1024);
+    expect(signed.body.allowedTypes).toContain('image/png');
+    expect(signed.body.signature).toBeTruthy();
+  });
+
+  it('records a direct upload without receiving the bytes', async () => {
+    const me = await http().get('/auth/me').set(auth()).expect(200);
+    const url = `https://mock.invalid/media/${me.body.id}/abc123.png`;
+    const media = await http()
+      .post(`/posts/${postId}/media/register`)
+      .set(auth())
+      .send({
+        publicId: `mock/${me.body.id}/abc123`,
+        url,
+        contentType: 'image/png',
+        filename: 'photo.png',
+        bytes: 2048,
+      })
+      .expect(201);
+    expect(media.body.url).toBe(url);
+    expect(media.body.bytes).toBe(2048);
+    const post = await http().get(`/posts/${postId}`).set(auth()).expect(200);
+    expect(post.body.media).toHaveLength(1);
+    expect(post.body.media[0].filename).toBe('photo.png');
+  });
+
+  it('rejects a direct upload that is not ours', async () => {
+    const res = await http()
+      .post(`/posts/${postId}/media/register`)
+      .set(auth())
+      .send({
+        publicId: 'someone-else/photo',
+        url: 'https://example.com/photo.png',
+        contentType: 'image/png',
+        filename: 'photo.png',
+        bytes: 2048,
+      })
+      .expect(400);
+    expect(res.body.message).toContain('not one of this account');
+  });
+
+  it('rejects a direct upload over the image cap', async () => {
+    const me = await http().get('/auth/me').set(auth()).expect(200);
+    const res = await http()
+      .post(`/posts/${postId}/media/register`)
+      .set(auth())
+      .send({
+        publicId: `mock/${me.body.id}/big`,
+        url: `https://mock.invalid/media/${me.body.id}/big.png`,
+        contentType: 'image/png',
+        filename: 'big.png',
+        bytes: 11 * 1024 * 1024,
+      })
+      .expect(400);
+    expect(res.body.message).toContain('10 MB');
+  });
+
+  it('keeps another user out of the signature', async () => {
+    await http().post(`/posts/${postId}/media/signature`).set(auth(otherToken)).expect(404);
   });
 
   it('deletes an attachment', async () => {

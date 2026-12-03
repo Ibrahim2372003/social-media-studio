@@ -13,11 +13,12 @@ async function bootstrap(): Promise<void> {
   app.useLogger(app.get(Logger));
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
 
-  // Uploads travel as base64 inside a JSON body, so the parser's 100 KB default
-  // rejected every real photo before the media service ever saw it. 8 MB of body
-  // covers a 5 MB image once base64 adds its third (see MAX_MEDIA_BYTES).
-  app.useBodyParser('json', { limit: '8mb' });
-  app.useBodyParser('urlencoded', { limit: '8mb', extended: true });
+  // Browsers upload images straight to the media store now, so their bytes never
+  // reach this process. The base64 route stays for tests and simple clients, and
+  // it still travels in a JSON body: 14 MB covers a 10 MB image once base64 adds
+  // its third (see MAX_IMAGE_BYTES).
+  app.useBodyParser('json', { limit: '14mb' });
+  app.useBodyParser('urlencoded', { limit: '14mb', extended: true });
 
   const config = app.get(ConfigService);
   // A deployed dashboard is served from another origin (Cloudflare Pages), so

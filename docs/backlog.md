@@ -157,6 +157,16 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - Fixed stale text in `docs/ai-assistant.md` that still said `writing-v1`.
 - Not done: the worker in the demo (Render's free plan has no background workers, so scheduled publishing stays off), images attached on publish, automatic weekly summary sending.
 
+## Phase 19, Direct browser uploads (implemented, in review)
+
+- Images no longer travel through the API. `POST /posts/:id/media/signature` mints a Cloudinary signature scoped to the caller's folder and a timestamp, the browser posts the file to `https://api.cloudinary.com/v1_1/<cloud>/image/upload`, and `POST /posts/:id/media/register` records what landed.
+- `register` refuses anything that is not ours: wrong cloud, wrong resource kind, a public id outside this user's folder, or a URL the CDN does not answer for. It also takes the size from the CDN's `content-length` when there is one, so the stored number is the store's, not the browser's claim.
+- The image cap is 10 MB, which is exactly Cloudinary's free-plan per-file limit. The old base64 route stays for tests and simple clients, and its JSON body limit went from 8 MB to 14 MB to match.
+- Web: `MediaPanel` keeps the canvas downscale (long edge 2048, PNG when the picture has transparency, JPEG at 0.85 otherwise) and uploads with `XMLHttpRequest`, so a progress bar is a small change later. No new dependency.
+- Why not an unsigned preset: the preset name would ship in public JavaScript, so anyone could upload into his Cloudinary account and spend the free plan's 25 monthly credits. See `docs/decisions/0004-direct-browser-uploads.md`.
+- Tests: signature and claim unit tests (folder scoping, foreign URL, foreign public id, mock storage) and e2e cases for signing, registering, a foreign URL, an oversize claim and another user's post.
+- Not done: video uploads (same route with `resourceType: video`, 100 MB, MP4, 3 seconds to 15 minutes), and images and video on the publish path (Telegram and LinkedIn still post text only).
+
 ## Open decisions to resolve before their phase
 
 - Publishing images: the media card stores and shows images, but publishers still send text only. Telegram can send a photo by URL; LinkedIn needs an image upload call first. Worth deciding before promising pictures in posts.

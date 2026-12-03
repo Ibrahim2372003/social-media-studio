@@ -17,16 +17,19 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsString, MaxLength } from 'class-validator';
+import { IsInt, IsString, MaxLength, Min } from 'class-validator';
 import { AuthModule } from '../auth/auth.module.js';
 import { CurrentUser, JwtAuthGuard, type AuthenticatedUser } from '../auth/jwt-auth.guard.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   ALLOWED_IMAGE_TYPES,
-  MAX_MEDIA_BYTES,
+  MAX_IMAGE_BYTES,
   MEDIA_STORAGE,
+  MediaClaimError,
   mediaStorageFromEnv,
+  type MediaKind,
   type MediaStorage,
+  type SignedUpload,
 } from './media.storage.js';
 
 export class UploadMediaDto {
@@ -45,9 +48,38 @@ export class UploadMediaDto {
   data!: string;
 }
 
+/** What the browser sends back after uploading the file to the image store itself. */
+export class RegisterMediaDto {
+  /** Provider-side id, e.g. `social-media-studio/<userId>/photo`. */
+  @IsString()
+  @MaxLength(400)
+  publicId!: string;
+
+  /** The provider URL the browser was given for the stored file. */
+  @IsString()
+  @MaxLength(600)
+  url!: string;
+
+  @IsString()
+  @MaxLength(100)
+  contentType!: string;
+
+  @IsString()
+  @MaxLength(200)
+  filename!: string;
+
+  /** Size the browser measured; the store's own answer wins when it has one. */
+  @IsInt()
+  @Min(1)
+  bytes!: number;
+}
+
 /**
- * Images attached to a post. Bytes go to the media storage; the row keeps the
- * URL so the workspace, and later the publishers, can show and use the image.
+ * Images attached to a post. The browser uploads the file straight to the media
+ * storage with a signature minted here, so the bytes never pass through the API;
+ * the row keeps the URL so the workspace, and later the publishers, can show and
+ * use the image. The base64 route stays for tests and for clients that cannot
+ * upload directly.
  */
 @Injectable()
 export class MediaService {
@@ -64,20 +96,28 @@ export class MediaService {
     if (!post) throw new NotFoundException('Post not found.');
   }
 
-  async upload(userId: string, postId: string, dto: UploadMediaDto) {
-    await this.assertPost(userId, postId);
-    if (!(ALLOWED_IMAGE_TYPES as readonly string[]).includes(dto.contentType)) {
+  private assertImageType(contentType: string): void {
+    if (!(ALLOWED_IMAGE_TYPES as readonly string[]).includes(contentType)) {
       throw new BadRequestException(
         `Only ${ALLOWED_IMAGE_TYPES.join(', ')} can be attached to a post.`,
       );
     }
-    const data = Buffer.from(dto.data, 'base64');
-    if (data.length === 0) throw new BadRequestException('The image is empty.');
-    if (data.length > MAX_MEDIA_BYTES) {
+  }
+
+  private assertImageSize(bytes: number): void {
+    if (bytes > MAX_IMAGE_BYTES) {
       throw new BadRequestException(
-        `Images are limited to ${Math.round(MAX_MEDIA_BYTES / (1024 * 1024))} MB.`,
+        `Images are limited to ${Math.round(MAX_IMAGE_BYTES / (1024 * 1024))} MB.`,
       );
     }
+  }
+
+  async upload(userId: string, postId: string, dto: UploadMediaDto) {
+    await this.assertPost(userId, postId);
+    this.assertImageType(dto.contentType);
+    const data = Buffer.from(dto.data, 'base64');
+    if (data.length === 0) throw new BadRequestException('The image is empty.');
+    this.assertImageSize(data.length);
     let stored;
     try {
       stored = await this.storage.upload(userId, {
@@ -106,6 +146,52 @@ export class MediaService {
     });
   }
 
+  /**
+   * Hands the browser a signature for one upload. The folder is fixed to this
+   * user, so a leaked signature cannot be pointed at anyone else's files, and
+   * the timestamp gives it roughly an hour of life.
+   */
+  async signUpload(
+    userId: string,
+    postId: string,
+    kind: MediaKind = 'image',
+  ): Promise<SignedUpload> {
+    await this.assertPost(userId, postId);
+    return this.storage.sign(userId, kind);
+  }
+
+  /** Records an upload the browser made itself, once we have confirmed it is ours. */
+  async register(userId: string, postId: string, dto: RegisterMediaDto) {
+    await this.assertPost(userId, postId);
+    this.assertImageType(dto.contentType);
+    let claimed;
+    try {
+      claimed = await this.storage.claim(userId, dto);
+    } catch (error) {
+      if (error instanceof MediaClaimError) {
+        throw error.reason === 'invalid'
+          ? new BadRequestException(error.message)
+          : new BadGatewayException(error.message);
+      }
+      throw new BadGatewayException(
+        `The image store rejected the upload: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    this.assertImageSize(claimed.bytes);
+    return this.prisma.postMedia.create({
+      data: {
+        postId,
+        userId,
+        url: claimed.url,
+        publicId: claimed.publicId,
+        contentType: dto.contentType,
+        bytes: claimed.bytes,
+        filename: dto.filename,
+        mock: claimed.mock,
+      },
+    });
+  }
+
   async remove(userId: string, postId: string, mediaId: string) {
     const media = await this.prisma.postMedia.findFirst({
       where: { id: mediaId, postId, userId },
@@ -123,7 +209,23 @@ export class MediaService {
 export class MediaController {
   constructor(private readonly media: MediaService) {}
 
-  /** Uploads one image and attaches it to the post. */
+  /** Signs one direct upload so the browser can send the file to the store itself. */
+  @Post(':id/media/signature')
+  signature(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.media.signUpload(user.id, id);
+  }
+
+  /** Records a direct upload. The bytes never reach this endpoint. */
+  @Post(':id/media/register')
+  register(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RegisterMediaDto,
+  ) {
+    return this.media.register(user.id, id, dto);
+  }
+
+  /** Uploads one image through the API (base64). Kept for tests and simple clients. */
   @Post(':id/media')
   upload(
     @CurrentUser() user: AuthenticatedUser,
