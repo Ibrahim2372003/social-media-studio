@@ -1,4 +1,10 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   Body,
@@ -72,11 +78,20 @@ export class MediaService {
         `Images are limited to ${Math.round(MAX_MEDIA_BYTES / (1024 * 1024))} MB.`,
       );
     }
-    const stored = await this.storage.upload(userId, {
-      data,
-      contentType: dto.contentType,
-      filename: dto.filename,
-    });
+    let stored;
+    try {
+      stored = await this.storage.upload(userId, {
+        data,
+        contentType: dto.contentType,
+        filename: dto.filename,
+      });
+    } catch (error) {
+      // The image store refusing a file is an upstream failure, not ours: say so
+      // plainly instead of letting it surface as a bare 500.
+      throw new BadGatewayException(
+        `The image store rejected the upload: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
     return this.prisma.postMedia.create({
       data: {
         postId,
