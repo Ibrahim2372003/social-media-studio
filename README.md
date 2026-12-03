@@ -71,7 +71,7 @@ Every variable is documented in [`.env.example`](.env.example): what it is, whet
 | `DATABASE_URL`                                                         | Everything               | Docker Compose locally, or Neon (Project -> Connect)                                   |
 | `JWT_ACCESS_SECRET`                                                    | Everything in production | You generate it: `openssl rand -hex 32`                                                |
 | `SEED_USER_EMAIL`, `SEED_USER_PASSWORD`                                | A demo account           | You choose them                                                                        |
-| `CORS_ORIGIN`                                                          | A deployed dashboard     | The dashboard's origin, e.g. `https://social-media-studio.pages.dev`                   |
+| `CORS_ORIGIN`                                                          | A deployed dashboard     | The dashboard's origin, e.g. `https://hima-social-studio.pages.dev`                    |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                               | Publishing to Telegram   | `@BotFather` for the token, the channel handle or id for the chat                      |
 | `LINKEDIN_ACCESS_TOKEN`                                                | Publishing to LinkedIn   | LinkedIn developer portal, "Share on LinkedIn" product                                 |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Image upload             | Cloudinary console, free plan                                                          |
