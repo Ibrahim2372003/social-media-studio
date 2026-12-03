@@ -1,5 +1,6 @@
 import { Test } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { ValidationPipe } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -11,7 +12,7 @@ const PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 describeDb('Post media (database-backed e2e)', () => {
-  let app: INestApplication;
+  let app: NestExpressApplication;
   let prisma: PrismaService;
   let token: string;
   let otherToken: string;
@@ -31,8 +32,11 @@ describeDb('Post media (database-backed e2e)', () => {
   beforeAll(async () => {
     process.env.NODE_ENV = 'test';
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleRef.createNestApplication();
+    app = moduleRef.createNestApplication<NestExpressApplication>();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    // Mirrors main.ts: uploads are base64 JSON, so the parser needs room for them.
+    app.useBodyParser('json', { limit: '8mb' });
+    app.useBodyParser('urlencoded', { limit: '8mb', extended: true });
     await app.init();
     prisma = app.get(PrismaService);
   });
@@ -71,6 +75,18 @@ describeDb('Post media (database-backed e2e)', () => {
     const post = await http().get(`/posts/${postId}`).set(auth()).expect(200);
     expect(post.body.media).toHaveLength(1);
     expect(post.body.media[0].filename).toBe('pixel.png');
+  });
+
+  it('accepts an upload larger than the default 100 KB body limit', async () => {
+    // A 300 KB image is about 400 KB of base64: over Express's 100 KB default, well
+    // under the 5 MB the service allows. This is the size a phone photo reaches.
+    const big = Buffer.alloc(300 * 1024, 7).toString('base64');
+    const uploaded = await http()
+      .post(`/posts/${postId}/media`)
+      .set(auth())
+      .send({ filename: 'photo.png', contentType: 'image/png', data: big })
+      .expect(201);
+    expect(uploaded.body.bytes).toBe(300 * 1024);
   });
 
   it('rejects a type that is not an image', async () => {
