@@ -1,7 +1,7 @@
 import type { Platform } from '@prisma/client';
 
 /** Bump when any prompt template or the response schema changes. */
-export const AI_PROMPT_VERSION = 'writing-v1';
+export const AI_PROMPT_VERSION = 'writing-v2';
 
 export const AI_OPERATIONS = [
   'CORRECT',
@@ -10,6 +10,7 @@ export const AI_OPERATIONS = [
   'EXPLAIN',
   'ALTERNATIVES',
   'ADAPT',
+  'HASHTAGS',
 ] as const;
 export type AiOperation = (typeof AI_OPERATIONS)[number];
 
@@ -72,7 +73,14 @@ export interface AlternativesResult {
   alternatives: Alternative[];
 }
 
-export type AiResult = TextResult | ReviewResult | ExplainResult | AlternativesResult;
+export interface HashtagsResult {
+  /** Ready-to-append hashtags, each starting with #. */
+  hashtags: string[];
+  notes: string[];
+}
+
+export type AiResult =
+  TextResult | ReviewResult | ExplainResult | AlternativesResult | HashtagsResult;
 
 /**
  * A writing provider. It returns `unknown` on purpose: whatever a model sends
