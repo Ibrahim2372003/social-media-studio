@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Post } from './api';
 import {
   computeAnalytics,
+  NEXT_STATUSES,
   limitStatuses,
   bestPublishTime,
   monthGrid,
@@ -82,6 +83,19 @@ describe('wordDiff', () => {
 
   it('returns no changes for equal text', () => {
     expect(wordDiff('same text', 'same text').every((p) => p.kind === 'same')).toBe(true);
+  });
+});
+
+describe('NEXT_STATUSES', () => {
+  it('walks the approval round and keeps scheduling behind approval', () => {
+    expect(NEXT_STATUSES.READY).toContain('PENDING_APPROVAL');
+    expect(NEXT_STATUSES.PENDING_APPROVAL).toEqual(
+      expect.arrayContaining(['APPROVED', 'DRAFT', 'READY']),
+    );
+    expect(NEXT_STATUSES.APPROVED).toContain('SCHEDULED');
+    // A pending post cannot jump straight to scheduling.
+    expect(NEXT_STATUSES.PENDING_APPROVAL).not.toContain('SCHEDULED');
+    expect(NEXT_STATUSES.DRAFT).not.toContain('PENDING_APPROVAL');
   });
 });
 
