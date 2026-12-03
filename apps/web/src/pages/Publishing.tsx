@@ -22,7 +22,11 @@ export function Publishing({
   onChange: (p?: Post) => void;
 }) {
   const qc = useQueryClient();
-  const [when, setWhen] = useState(toLocalInput(post.scheduledAt));
+  // An approved post has no scheduledAt yet, and an empty datetime field looks
+  // broken: start at the next full hour so the control always has a value.
+  const [when, setWhen] = useState(
+    () => toLocalInput(post.scheduledAt) || nextSlot(new Date().getHours() + 1, 0),
+  );
   const [note, setNote] = useState('');
   const keyRef = useRef<{ versionId: string; key: string } | null>(null);
   const versionId = post.currentVersion?.id ?? '';
@@ -101,16 +105,27 @@ export function Publishing({
       )}
       {post.status === 'SCHEDULED' && post.scheduledAt && (
         <p className="mb-2 text-sm text-indigo-700">
-          Scheduled for {formatDateTime(post.scheduledAt)}
+          Scheduled for{' '}
+          <span dir="ltr" className="inline-block">
+            {formatDateTime(post.scheduledAt)}
+          </span>
         </p>
       )}
       {post.status === 'PENDING_APPROVAL' && post.approvalRequestedAt && (
         <p className="mb-2 text-sm text-amber-700">
-          Waiting for approval since {formatDateTime(post.approvalRequestedAt)}
+          Waiting for approval since{' '}
+          <span dir="ltr" className="inline-block">
+            {formatDateTime(post.approvalRequestedAt)}
+          </span>
         </p>
       )}
       {post.status === 'APPROVED' && post.approvedAt && (
-        <p className="mb-2 text-sm text-teal-700">Approved {formatDateTime(post.approvedAt)}</p>
+        <p className="mb-2 text-sm text-teal-700">
+          Approved{' '}
+          <span dir="ltr" className="inline-block">
+            {formatDateTime(post.approvedAt)}
+          </span>
+        </p>
       )}
       {post.approvalNote && (
         <p className="mb-2 text-xs text-slate-600">Reviewer note: {post.approvalNote}</p>

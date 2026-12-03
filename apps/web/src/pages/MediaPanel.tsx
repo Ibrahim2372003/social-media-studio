@@ -6,7 +6,7 @@ import { ErrorBox, Spinner } from '../ui';
 const MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
-function readAsBase64(file: File): Promise<string> {
+function readAsBase64(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('That file could not be read.'));
@@ -26,6 +26,97 @@ function sizeLabel(bytes: number): string {
 }
 
 /**
+ * Long edge a photo is scaled down to before it is uploaded.
+ */
+const MAX_EDGE = 2048;
+/** Quality for photos that have no transparency worth keeping. */
+const JPEG_QUALITY = 0.85;
+/** Files already this small and inside MAX_EDGE are uploaded untouched. */
+const SHRINK_ABOVE_BYTES = 1024 * 1024;
+
+interface PreparedImage {
+  filename: string;
+  contentType: string;
+  data: string;
+}
+
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('That image could not be read.'));
+    image.src = url;
+  });
+}
+
+/** True when any pixel is less than fully opaque. */
+function hasTransparency(
+  context: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+): boolean {
+  const { data } = context.getImageData(0, 0, width, height);
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] < 255) return true;
+  }
+  return false;
+}
+
+function withExtension(name: string, extension: string): string {
+  const dot = name.lastIndexOf('.');
+  return `${dot > 0 ? name.slice(0, dot) : name}.${extension}`;
+}
+
+/**
+ * Phone photos arrive at 4 to 8 MB, which is slow to upload and more than a post
+ * image needs. Scale the long edge down to MAX_EDGE and re-encode: a picture with
+ * transparency stays a PNG, an opaque one becomes a JPEG. Animated GIFs and files
+ * that are already small are sent as they are.
+ */
+async function prepareImage(file: File): Promise<PreparedImage> {
+  const unchanged: PreparedImage = {
+    filename: file.name,
+    contentType: file.type,
+    data: await readAsBase64(file),
+  };
+  if (file.type === 'image/gif') return unchanged;
+
+  const url = URL.createObjectURL(file);
+  try {
+    const image = await loadImage(url);
+    const longest = Math.max(image.naturalWidth, image.naturalHeight);
+    if (longest <= MAX_EDGE && file.size <= SHRINK_ABOVE_BYTES) return unchanged;
+
+    const scale = Math.min(1, MAX_EDGE / longest);
+    const width = Math.max(1, Math.round(image.naturalWidth * scale));
+    const height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) return unchanged;
+    context.drawImage(image, 0, 0, width, height);
+
+    const keepAlpha = hasTransparency(context, width, height);
+    const contentType = keepAlpha ? 'image/png' : 'image/jpeg';
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, contentType, JPEG_QUALITY);
+    });
+    if (!blob || blob.size >= file.size) return unchanged;
+
+    return {
+      filename: withExtension(file.name, keepAlpha ? 'png' : 'jpg'),
+      contentType,
+      data: await readAsBase64(blob),
+    };
+  } catch {
+    return unchanged;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/**
  * Images for the post. The browser reads the file and sends it base64 to the
  * API, which stores it in the media storage; nothing here needs a third-party
  * script or a signed upload preset.
@@ -36,10 +127,7 @@ export function MediaPanel({ post, onChange }: { post: Post; onChange: (p?: Post
   const [localError, setLocalError] = useState<string | null>(null);
 
   const upload = useMutation({
-    mutationFn: async (file: File) => {
-      const data = await readAsBase64(file);
-      return api.uploadMedia(post.id, { filename: file.name, contentType: file.type, data });
-    },
+    mutationFn: async (file: File) => api.uploadMedia(post.id, await prepareImage(file)),
     onSuccess: () => {
       setLocalError(null);
       void qc.invalidateQueries({ queryKey: ['post', post.id] });
