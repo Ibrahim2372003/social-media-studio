@@ -34,6 +34,12 @@ Access and refresh tokens are stored in `localStorage`. This is simple but any s
 
 The analytics are computed in the browser from the latest 100 posts (the API page limit), and say so when there are more. There is no analytics endpoint and no per-platform engagement data: the mock platform and Telegram adapter do not return any.
 
+## Calendar (Phase 12)
+
+- `#/calendar` shows a six-week monthly grid (Monday first) of posts that have a scheduled time, with the time of day and target platforms on each chip. A post is placed on its local day; the current month is counted in the header.
+- Dragging a chip to another day reschedules the post with `POST /posts/:id/status` (`SCHEDULED` to `SCHEDULED`), keeping the time of day. The API allows that move only while the post has no deliveries: once the worker has handed it to a publisher the calendar refuses to move it, so the grid never promises something the scheduler will not honor.
+- Clicking a chip opens the writing workspace. Drafts and READY posts without a scheduled time do not appear; scheduling happens in the workspace.
+
 ## Onboarding and pagination (Phase 11)
 
 - **Tour.** On their first visit (after signing in) users get a guided tour: a small card that walks through Posts, Campaigns, the writing workspace, the AI panel and publishing, Analytics and the Guide page. It can be skipped or finished, is remembered in `localStorage` (`studio.tourSeen`), navigates the app as it goes, and can be restarted from the Guide page. It is built with React and Tailwind only - no tour library.
