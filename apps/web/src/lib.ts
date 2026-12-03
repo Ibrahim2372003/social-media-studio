@@ -22,7 +22,11 @@ export const PLATFORM_LABELS: Record<Platform, string> = {
 /** Same transitions as the API, used only to decide which buttons to show. */
 export const NEXT_STATUSES: Record<PostStatus, PostStatus[]> = {
   DRAFT: ['READY', 'ARCHIVED'],
-  READY: ['DRAFT', 'SCHEDULED', 'ARCHIVED'],
+  // READY can be scheduled straight away or sent for approval first.
+  READY: ['DRAFT', 'PENDING_APPROVAL', 'SCHEDULED', 'ARCHIVED'],
+  // Approve, send back for changes, or withdraw the request.
+  PENDING_APPROVAL: ['APPROVED', 'DRAFT', 'READY'],
+  APPROVED: ['SCHEDULED', 'DRAFT', 'ARCHIVED'],
   SCHEDULED: ['DRAFT', 'READY', 'ARCHIVED'],
   ARCHIVED: ['DRAFT'],
 };
@@ -136,7 +140,14 @@ export interface Analytics {
 
 /** Basic numbers computed on the client from the loaded posts. */
 export function computeAnalytics(posts: Post[], now: Date = new Date()): Analytics {
-  const byStatus: Record<PostStatus, number> = { DRAFT: 0, READY: 0, SCHEDULED: 0, ARCHIVED: 0 };
+  const byStatus: Record<PostStatus, number> = {
+    DRAFT: 0,
+    READY: 0,
+    PENDING_APPROVAL: 0,
+    APPROVED: 0,
+    SCHEDULED: 0,
+    ARCHIVED: 0,
+  };
   const byPlatform = Object.fromEntries(PLATFORMS.map((p) => [p, 0])) as Record<Platform, number>;
   let chars = 0;
   let needsAttention = 0;
