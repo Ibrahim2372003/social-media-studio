@@ -295,3 +295,43 @@ describe('AiService', () => {
     expect((await service.run('u1', 'p1', { operation: 'REVIEW' })).editable).toBe(false);
   });
 });
+
+describe('hashtags', () => {
+  it('keeps existing tags and adds keywords without duplicates', async () => {
+    const provider = new MockAIProvider();
+    const result = (await provider.run({
+      operation: 'HASHTAGS',
+      text: 'Launching Social Media Studio today! #buildinpublic #buildinpublic',
+      language: 'en',
+      promptVersion: AI_PROMPT_VERSION,
+    })) as { hashtags: string[] };
+    expect(result.hashtags[0]).toBe('#buildinpublic');
+    expect(new Set(result.hashtags.map((t) => t.toLowerCase())).size).toBe(result.hashtags.length);
+    expect(result.hashtags.some((t) => t.toLowerCase().includes('studio'))).toBe(true);
+    expect(result.hashtags.length).toBeLessThanOrEqual(10);
+  });
+
+  it('works on Arabic text', async () => {
+    const provider = new MockAIProvider();
+    const result = (await provider.run({
+      operation: 'HASHTAGS',
+      text: 'إطلاق مشروع جديد في القاهرة النهاردة',
+      language: 'ar',
+      promptVersion: AI_PROMPT_VERSION,
+    })) as { hashtags: string[] };
+    expect(result.hashtags.length).toBeGreaterThan(0);
+    expect(result.hashtags.every((t) => t.startsWith('#'))).toBe(true);
+  });
+
+  it('validates the provider schema', () => {
+    const request: AiRequest = {
+      operation: 'HASHTAGS',
+      text: 'x',
+      language: 'en',
+      promptVersion: AI_PROMPT_VERSION,
+    };
+    expect(() => validateAiResult('HASHTAGS', { hashtags: ['#ok', '#ok'] }, request)).not.toThrow();
+    expect(() => validateAiResult('HASHTAGS', { hashtags: ['bad tag'] }, request)).toThrow();
+    expect(() => validateAiResult('HASHTAGS', { hashtags: 'nope' }, request)).toThrow();
+  });
+});
