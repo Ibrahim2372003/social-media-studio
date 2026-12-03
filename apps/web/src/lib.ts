@@ -183,7 +183,12 @@ export function toLocalInput(iso: string | null): string {
 
 export function formatDateTime(iso: string | null): string {
   if (!iso) return '';
-  return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  // A fixed order and a 24-hour clock. A locale-formatted date comes back as an
+  // RTL string in an Arabic browser, and its pieces then reorder inside a
+  // left-to-right line ("04, 1:22 ,2026/12/" instead of 2026-12-04 01:22).
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export function postTitle(post: Post): string {
