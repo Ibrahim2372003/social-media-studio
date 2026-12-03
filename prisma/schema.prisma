@@ -18,6 +18,7 @@ model User {
   campaigns          Campaign[]
   posts              Post[]
   deliveries         Delivery[]
+  media              PostMedia[]
   idempotencyRecords IdempotencyRecord[]
 }
 
@@ -115,6 +116,7 @@ model Post {
   updatedAt           DateTime      @updatedAt
   versions            PostVersion[]
   deliveries          Delivery[]
+  media               PostMedia[]
 
   @@index([userId, status])
   @@index([status, scheduledAt])
@@ -172,6 +174,29 @@ model Delivery {
   @@index([postId])
   @@index([state, nextRetryAt])
   @@index([state, leaseExpiresAt])
+}
+
+/// One uploaded image attached to a post. The bytes live in the media storage
+/// (Cloudinary free tier); this row is the pointer plus enough metadata to show
+/// and delete it again.
+model PostMedia {
+  id          String   @id @default(uuid())
+  post        Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String
+  url         String
+  /// Provider-side id, used to delete the asset. Null for mock uploads.
+  publicId    String?
+  contentType String
+  bytes       Int
+  filename    String
+  /// True when nothing left the process (tests and local runs without keys).
+  mock        Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([postId])
+  @@index([userId])
 }
 
 /// One publication try of a delivery. Never edited after it finishes.
