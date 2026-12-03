@@ -106,9 +106,13 @@ export class PublishingService {
     }
 
     try {
-      if (post.status !== 'READY' && post.status !== 'SCHEDULED') {
+      // APPROVED belongs here: the approval round ends with a post that is ready to
+      // go, and the UI offers "Publish now" for it (see canPublish in Publishing.tsx).
+      const publishable =
+        post.status === 'READY' || post.status === 'SCHEDULED' || post.status === 'APPROVED';
+      if (!publishable) {
         throw new ConflictException(
-          `Only a READY or SCHEDULED post can be published; this post is ${post.status}.`,
+          `Only a READY, APPROVED or SCHEDULED post can be published; this post is ${post.status}.`,
         );
       }
       assertPublishable('READY', current.content, post.targetPlatforms, null);
