@@ -27,7 +27,7 @@ export class EnvironmentVariables {
    * Browser origins allowed to call the API, comma-separated. Unset means
    * same-origin only (local development proxies through Vite). A deployment
    * sets it to the dashboard's origin, for example
-   * `https://social-media-studio.pages.dev`.
+   * `https://hima-social-studio.pages.dev`.
    */
   @IsOptional()
   @IsString()
