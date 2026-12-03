@@ -296,6 +296,11 @@ export const api = {
       targetPlatforms?: Platform[];
     },
   ) => request<Post>(`/posts/${id}`, { method: 'PATCH', body }),
+  weeklySummary: () => request<{ text: string }>('/reports/weekly'),
+  sendWeeklySummary: () =>
+    request<{ text: string; sent: boolean; message?: string }>('/reports/weekly', {
+      method: 'POST',
+    }),
   changeStatus: (id: string, body: { status: PostStatus; scheduledAt?: string; note?: string }) =>
     request<Post>(`/posts/${id}/status`, { method: 'POST', body }),
   deletePost: (id: string) => request<void>(`/posts/${id}`, { method: 'DELETE' }),
