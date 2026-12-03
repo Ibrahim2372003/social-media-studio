@@ -3,14 +3,17 @@ import { AuthGate, useSession } from './auth';
 import { parseRoute } from './lib';
 import { Analytics } from './pages/Analytics';
 import { Campaigns } from './pages/Campaigns';
+import { Guide } from './pages/Guide';
 import { Posts } from './pages/Posts';
 import { Workspace } from './pages/Workspace';
+import { OnboardingTour } from './tour';
 import { btnGhost } from './ui';
 
 const NAV = [
   { href: '#/posts', name: 'posts', label: 'Posts' },
   { href: '#/campaigns', name: 'campaigns', label: 'Campaigns' },
   { href: '#/analytics', name: 'analytics', label: 'Analytics' },
+  { href: '#/guide', name: 'guide', label: 'Guide' },
 ];
 
 function useHashRoute() {
@@ -67,10 +70,13 @@ function Shell() {
           <Campaigns />
         ) : route.name === 'analytics' ? (
           <Analytics />
+        ) : route.name === 'guide' ? (
+          <Guide />
         ) : (
           <Posts />
         )}
       </main>
+      <OnboardingTour />
     </div>
   );
 }
