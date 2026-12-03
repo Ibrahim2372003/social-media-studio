@@ -114,6 +114,14 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - "Use template" creates a draft through the existing `POST /posts` and opens the workspace. No API change, no migration, no new dependencies.
 - Tests: template integrity, per-platform length limits, Arabic coverage and preview shortening.
 
+## Phase 14, Hashtags and best-time suggestions (implemented, in review)
+
+- New AI operation `HASHTAGS` (prompt version `writing-v2`): schema `{hashtags: string[], notes: string[]}`, validated in `ai-response.ts` (each tag matches `#word`, no duplicates, at most ten).
+- Mock provider `suggestHashtags`: keeps the post's own tags, then adds keyword tags (Latin and Arabic, stopwords removed, ten at most), with notes explaining what it did.
+- Web: a Hashtags button in the AI panel showing the tags as chips and one "Add them to the post" action that goes through the normal AI-accept flow (new version, restorable).
+- Best time: `bestPublishTime` (most common scheduled hour with at least three samples, otherwise 10:00) and `nextSlot` in `lib.ts`, shown in the publishing form with a "Use" button.
+- Tests: hashtag suggestions (English, Arabic, duplicates, cap), schema validation, best-time history/default/tie behaviour and `nextSlot` boundaries.
+
 ## Open decisions to resolve before their phase
 
 - Rich-text editor: Phase 9 shipped a plain-text editor on purpose (all platforms take plain text); revisit if formatting is needed.
