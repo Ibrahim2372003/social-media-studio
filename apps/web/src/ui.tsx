@@ -48,6 +48,8 @@ export function Empty({
 const STATUS_STYLES: Record<PostStatus | DeliveryState, string> = {
   DRAFT: 'bg-slate-100 text-slate-700',
   READY: 'bg-emerald-100 text-emerald-800',
+  PENDING_APPROVAL: 'bg-amber-100 text-amber-800',
+  APPROVED: 'bg-teal-100 text-teal-800',
   SCHEDULED: 'bg-indigo-100 text-indigo-800',
   ARCHIVED: 'bg-stone-200 text-stone-600',
   PENDING: 'bg-slate-100 text-slate-700',
