@@ -4,22 +4,27 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Post, PostVersion, Prisma } from '@prisma/client';
+import { Post, PostMedia, PostVersion, Prisma } from '@prisma/client';
 import { Page, pageArgs } from '../common/pagination.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ChangeStatusDto, CreatePostDto, ListPostsQuery, UpdatePostDto } from './dto.js';
 import { assertPublishable, assertTransition, isEditable } from './post-rules.js';
 
-type PostWithLatest = Post & { versions: PostVersion[] };
-const latestVersion = { versions: { orderBy: { number: 'desc' }, take: 1 } } as const;
+type PostWithLatest = Post & { versions: PostVersion[]; media: PostMedia[] };
+const latestVersion = {
+  versions: { orderBy: { number: 'desc' }, take: 1 },
+  media: { orderBy: { createdAt: 'asc' } },
+} as const;
 
 export interface PostView extends Omit<Post, never> {
   currentVersion: PostVersion | null;
+  /** Images attached to the post, oldest first. */
+  media: PostMedia[];
 }
 
 function view(post: PostWithLatest): PostView {
   const { versions, ...rest } = post;
-  return { ...rest, currentVersion: versions[0] ?? null };
+  return { ...rest, currentVersion: versions[0] ?? null, media: post.media };
 }
 
 /** Every query is scoped to the owner id taken from the access token. */
