@@ -9,6 +9,7 @@ describe('post status transitions', () => {
     expect(canTransition('DRAFT', 'READY')).toBe(true);
     expect(canTransition('READY', 'SCHEDULED')).toBe(true);
     expect(canTransition('SCHEDULED', 'DRAFT')).toBe(true);
+    expect(canTransition('SCHEDULED', 'SCHEDULED')).toBe(true);
     expect(canTransition('ARCHIVED', 'DRAFT')).toBe(true);
   });
 
