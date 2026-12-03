@@ -307,7 +307,9 @@ function Suggestion({
     );
   }
   const r = s.result as TextResult;
-  const unchanged = r.text === s.original;
+  // Compare what a reader sees: a difference only in leading or trailing
+  // whitespace is not a suggestion, and Accept should not be offered for it.
+  const unchanged = r.text.trim() === s.original.trim();
   return (
     <div className="mt-4 border-t border-slate-100 pt-3">
       <div className="grid gap-3">
