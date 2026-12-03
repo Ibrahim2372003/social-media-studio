@@ -28,10 +28,11 @@ services:
       # Render generates one strong value and keeps it.
       - key: JWT_ACCESS_SECRET
         generateValue: true
-      # Browser origins allowed to call the API. Rename the Cloudflare Pages
-      # project to social-media-studio to match, or edit this value there.
+      # Browser origins allowed to call the API: the Cloudflare Pages project's
+      # own URL. <name>.pages.dev is global across Cloudflare, so pick a name
+      # that is actually yours and keep this value in sync with it.
       - key: CORS_ORIGIN
-        value: https://social-media-studio.pages.dev
+        value: https://hima-social-studio.pages.dev
       # The demo login created by `npm run db:seed`. You choose both values.
       - key: SEED_USER_EMAIL
         sync: false
