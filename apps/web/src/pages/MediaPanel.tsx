@@ -1,23 +1,11 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { api, type Post } from '../api';
+import { api, type MediaSignature, type Post, type StoredUpload } from '../api';
 import { ErrorBox, Spinner } from '../ui';
 
-const MAX_BYTES = 5 * 1024 * 1024;
+/** Matches MAX_IMAGE_BYTES in the API; Cloudinary's free plan takes 10 MB. */
+const MAX_BYTES = 10 * 1024 * 1024;
 const ALLOWED = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
-
-function readAsBase64(file: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('That file could not be read.'));
-    reader.onload = () => {
-      const result = String(reader.result ?? '');
-      const comma = result.indexOf(',');
-      resolve(comma >= 0 ? result.slice(comma + 1) : result);
-    };
-    reader.readAsDataURL(file);
-  });
-}
 
 function sizeLabel(bytes: number): string {
   return bytes >= 1024 * 1024
@@ -37,7 +25,8 @@ const SHRINK_ABOVE_BYTES = 1024 * 1024;
 interface PreparedImage {
   filename: string;
   contentType: string;
-  data: string;
+  /** The bytes that will be uploaded: the original file, or the downscaled one. */
+  body: Blob;
 }
 
 function loadImage(url: string): Promise<HTMLImageElement> {
@@ -77,7 +66,7 @@ async function prepareImage(file: File): Promise<PreparedImage> {
   const unchanged: PreparedImage = {
     filename: file.name,
     contentType: file.type,
-    data: await readAsBase64(file),
+    body: file,
   };
   if (file.type === 'image/gif') return unchanged;
 
@@ -107,7 +96,7 @@ async function prepareImage(file: File): Promise<PreparedImage> {
     return {
       filename: withExtension(file.name, keepAlpha ? 'png' : 'jpg'),
       contentType,
-      data: await readAsBase64(blob),
+      body: blob,
     };
   } catch {
     return unchanged;
@@ -117,9 +106,62 @@ async function prepareImage(file: File): Promise<PreparedImage> {
 }
 
 /**
- * Images for the post. The browser reads the file and sends it base64 to the
- * API, which stores it in the media storage; nothing here needs a third-party
- * script or a signed upload preset.
+ * Sends the file straight to the media store with the signature the API minted.
+ * The API never sees these bytes, so a big photo no longer has to fit through a
+ * JSON body. XMLHttpRequest rather than fetch, so a progress bar can be added
+ * without changing this again.
+ */
+function uploadToStore(signature: MediaSignature, file: PreparedImage): Promise<StoredUpload> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.set('file', file.body, file.filename);
+    form.set('api_key', signature.apiKey);
+    form.set('timestamp', signature.timestamp);
+    form.set('folder', signature.folder);
+    form.set('signature', signature.signature);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', signature.uploadUrl);
+    xhr.onerror = () =>
+      reject(
+        new Error(
+          'The upload could not reach the image store. Check the connection and try again.',
+        ),
+      );
+    xhr.onload = () => {
+      let body: {
+        secure_url?: string;
+        public_id?: string;
+        bytes?: number;
+        error?: { message?: string };
+      } = {};
+      try {
+        body = JSON.parse(xhr.responseText) as typeof body;
+      } catch {
+        body = {};
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && body.secure_url && body.public_id) {
+        resolve({
+          publicId: body.public_id,
+          url: body.secure_url,
+          bytes: body.bytes ?? file.body.size,
+        });
+        return;
+      }
+      reject(
+        new Error(
+          `The image store rejected the upload (${xhr.status}): ${body.error?.message ?? 'no reason given'}`,
+        ),
+      );
+    };
+    xhr.send(form);
+  });
+}
+
+/**
+ * Images for the post. The browser downscales the photo, asks the API for a
+ * signature, uploads the file straight to the media store, then tells the API
+ * what landed. Nothing large passes through the API.
  */
 export function MediaPanel({ post, onChange }: { post: Post; onChange: (p?: Post) => void }) {
   const qc = useQueryClient();
@@ -127,7 +169,18 @@ export function MediaPanel({ post, onChange }: { post: Post; onChange: (p?: Post
   const [localError, setLocalError] = useState<string | null>(null);
 
   const upload = useMutation({
-    mutationFn: async (file: File) => api.uploadMedia(post.id, await prepareImage(file)),
+    mutationFn: async (file: File) => {
+      const prepared = await prepareImage(file);
+      const signature = await api.mediaSignature(post.id);
+      const stored = await uploadToStore(signature, prepared);
+      return api.registerMedia(post.id, {
+        publicId: stored.publicId,
+        url: stored.url,
+        contentType: prepared.contentType,
+        filename: prepared.filename,
+        bytes: stored.bytes,
+      });
+    },
     onSuccess: () => {
       setLocalError(null);
       void qc.invalidateQueries({ queryKey: ['post', post.id] });
@@ -152,7 +205,7 @@ export function MediaPanel({ post, onChange }: { post: Post; onChange: (p?: Post
       return;
     }
     if (file.size > MAX_BYTES) {
-      setLocalError('Images are limited to 5 MB.');
+      setLocalError('Images are limited to 10 MB.');
       return;
     }
     setLocalError(null);
@@ -187,7 +240,8 @@ export function MediaPanel({ post, onChange }: { post: Post; onChange: (p?: Post
         }}
       />
       <p className="text-xs text-slate-500">
-        PNG, JPEG, WebP or GIF, up to 5 MB. The image is stored once and can be removed any time.
+        PNG, JPEG, WebP or GIF, up to 10 MB. The file goes straight to the image store, is stored
+        once, and can be removed any time.
       </p>
       {upload.isPending && <Spinner />}
       {localError && <p className="mt-2 text-sm text-red-700">{localError}</p>}
