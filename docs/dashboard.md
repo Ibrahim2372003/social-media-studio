@@ -39,6 +39,13 @@ The analytics are computed in the browser from the latest 100 posts (the API pag
 - **Hashtags** is a new AI operation (`HASHTAGS`, prompt version `writing-v2`). The mock provider is rule-based: it keeps the hashtags already in the post, then adds keyword-derived tags (Latin and Arabic, stopwords removed, at most ten). The response is validated like every other operation (each tag matches `#word`, no duplicates, at most ten), and "Add them to the post" goes through the normal accept flow, so it is a new version the user can undo.
 - **Best time** is computed in the browser from the user's own posts (`bestPublishTime`): the most common scheduled hour once there are at least three, otherwise a neutral 10:00. The publishing form shows it with a "Use" button that fills the next occurrence of that hour (`nextSlot`). There is no engagement data to learn from, and the UI says where the number comes from.
 
+## Images on a post (Phase 17)
+
+- `POST /posts/:id/media` takes `{filename, contentType, data}` where `data` is base64, validates the type (PNG, JPEG, WebP, GIF) and the 5 MB cap, uploads to the media storage and stores a `PostMedia` row. `DELETE /posts/:id/media/:mediaId` removes the row. Every post view now carries its `media` list.
+- Storage is behind a two-method interface (`apps/api/src/media/media.storage.ts`): `CloudinaryStorage` signs the upload with the API secret (SHA-1 of the sorted parameters plus the secret, no SDK, no unsigned preset) and `MockMediaStorage` keeps tests and CI free of credentials. `mediaStorageFromEnv` picks one: credentials present -> Cloudinary; `NODE_ENV=test` -> mock; otherwise it throws with the exact variables to set, so a missing configuration is a clear error rather than a silent fake.
+- Setup: put `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` from the Cloudinary free dashboard in the API's `.env`. Optional `CLOUDINARY_FOLDER` (default `social-media-studio`) and `CLOUDINARY_API_BASE_URL` (used by the screenshot run against a local fake).
+- The workspace has a Media card: file picker, thumbnails, size and a Remove action. Deleting removes the attachment row only; the asset stays in Cloudinary, which is the safe direction (no accidental data loss).
+
 ## Weekly summary (Phase 16)
 
 - `GET /reports/weekly` returns the summary text without sending anything; `POST /reports/weekly` sends it to the user's Telegram chat and reports whether it went out.

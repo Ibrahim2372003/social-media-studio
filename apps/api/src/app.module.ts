@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { validateEnv } from './config/env.validation.js';
 import { CampaignsModule } from './campaigns/campaigns.module.js';
 import { HealthController } from './health/health.controller.js';
+import { MediaModule } from './media/media.module.js';
 import { PostsModule } from './posts/posts.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { PublishingModule } from './publishing/publishing.module.js';
@@ -18,6 +19,7 @@ import { ReportsModule } from './reports/reports.module.js';
     AuthModule,
     CampaignsModule,
     PostsModule,
+    MediaModule,
     PublishingModule,
     ReportsModule,
     AiModule,

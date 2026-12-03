@@ -136,8 +136,19 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - Tests: builder cases (quiet week, per-platform counts, singular/plural, streak, size cap) and a database-backed e2e suite for preview, counting, missing Telegram and per-user isolation.
 - Not done yet: sending it automatically every week. The worker is the right place; the manual button came first because it needs no new scheduling surface.
 
+## Phase 17, Images on a post (implemented, in review)
+
+- `PostMedia` model plus migration `20261203200000_post_media`; post views include the media list.
+- `MediaModule`: upload and delete endpoints, type and size validation (5 MB, PNG/JPEG/WebP/GIF), base64 payload so no multipart dependency is needed.
+- Storage interface with `CloudinaryStorage` (signed upload, free tier) and `MockMediaStorage` (tests). Missing credentials outside tests throw a clear error naming the variables.
+- Web: Media card in the workspace with picker, thumbnails and remove.
+- Tests: signature and storage-selection unit tests, plus a database-backed e2e suite (attach, reject type, reject empty, another user's post, delete).
+- Decided with the user: Cloudinary free tier, keys in his own `.env`, never in chat.
+- Not done: images are not yet sent to the platforms. Telegram and LinkedIn publishers post text only; attaching the image needs a per-platform upload step, which is the next honest step if he wants pictures to actually publish.
+
 ## Open decisions to resolve before their phase
 
+- Publishing images: the media card stores and shows images, but publishers still send text only. Telegram can send a photo by URL; LinkedIn needs an image upload call first. Worth deciding before promising pictures in posts.
 - Multi-user approval: the approval flow is single-user today (the same person requests and approves). Real reviewers need user accounts and a role, which is the next thing to decide if he wants it.
 - Rich-text editor: Phase 9 shipped a plain-text editor on purpose (all platforms take plain text); revisit if formatting is needed.
 - Real AI provider: access, pricing, privacy, Arabic quality (still open after Phase 8; criteria in ai-assistant.md).

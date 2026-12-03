@@ -11,6 +11,7 @@ import {
   textDirection,
   type DirChoice,
 } from '../lib';
+import { MediaPanel } from './MediaPanel';
 import { Badge, btnGhost, btnPrimary, Empty, ErrorBox, inputCls, Spinner } from '../ui';
 
 import { AiPanel } from './AiPanel';
@@ -247,6 +248,8 @@ function Editor({ post }: { post: Post }) {
               </ul>
             )}
           </section>
+
+          <MediaPanel post={post} onChange={refresh} />
 
           <Publishing post={post} dirty={dirty} onChange={refresh} />
         </div>
