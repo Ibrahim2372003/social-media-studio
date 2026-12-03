@@ -2,7 +2,7 @@
 
 An AI-powered social media management platform: create campaigns, write and review posts with an AI writing assistant (Modern Standard Arabic, Egyptian Arabic, English, and mixed text), schedule them, and publish them reliably across platforms.
 
-> **Status: Phase 10 (LinkedIn adapter) in review.** The API has campaigns and posts with draft history on Prisma/PostgreSQL, JWT auth with refresh-token rotation, and a publishing engine with idempotency, per-destination deliveries, retries and reconciliation against the deterministic `apps/mock-platform`. A separate worker process (BullMQ on Redis) publishes scheduled posts, runs delayed retries and recovers after crashes. Telegram and LinkedIn are real publishing destinations (credentials via environment, see [docs/telegram.md](docs/telegram.md) and [docs/linkedin.md](docs/linkedin.md)); the other platforms still use the mock. An AI writing assistant API (correct, improve, review, explain, alternatives, adapt) runs on an offline mock provider, see [docs/ai-assistant.md](docs/ai-assistant.md). The dashboard with the writing workspace is in [docs/dashboard.md](docs/dashboard.md). A real AI provider is not implemented yet.
+> **Status: Phase 11 (onboarding, guide and polish) in review.** The API has campaigns and posts with draft history on Prisma/PostgreSQL, JWT auth with refresh-token rotation, and a publishing engine with idempotency, per-destination deliveries, retries and reconciliation against the deterministic `apps/mock-platform`. A separate worker process (BullMQ on Redis) publishes scheduled posts, runs delayed retries and recovers after crashes. Telegram and LinkedIn are real publishing destinations (credentials via environment, see [docs/telegram.md](docs/telegram.md) and [docs/linkedin.md](docs/linkedin.md)); the other platforms still use the mock. An AI writing assistant API (correct, improve, review, explain, alternatives, adapt) runs on an offline mock provider, see [docs/ai-assistant.md](docs/ai-assistant.md). The dashboard with the writing workspace is in [docs/dashboard.md](docs/dashboard.md). A real AI provider is not implemented yet.
 
 ## Goals
 
@@ -86,7 +86,7 @@ Set it for both the API and the worker, restart both, then add `LINKEDIN` to a p
 
 ## Dashboard (Phase 9)
 
-Open the web app at <http://localhost:5173>, create an account and start a post. The writing workspace has the editor, the AI panel, version history, scheduling and publishing. Screens, behaviour and limits: [docs/dashboard.md](docs/dashboard.md).
+Open the web app at <http://localhost:5173>, create an account and start a post. The writing workspace has the editor, the AI panel, version history, scheduling and publishing. New users get a guided tour on first visit, and the Guide page (`#/guide`) has a short tutorial for every feature. Screens, behaviour and limits: [docs/dashboard.md](docs/dashboard.md). Tutorials: [docs/user-guide.md](docs/user-guide.md).
 
 ## Mock platform (Phase 4)
 
@@ -169,6 +169,7 @@ The worker is an entrypoint of `apps/api` (`src/worker`), so it shares Prisma an
 - [Data model proposal](docs/data-model.md)
 - [Implementation backlog](docs/backlog.md)
 - [Dashboard and writing workspace](docs/dashboard.md)
+- [User guide (tutorials)](docs/user-guide.md)
 - [Telegram adapter](docs/telegram.md)
 - [LinkedIn adapter](docs/linkedin.md)
 - [AI writing assistant](docs/ai-assistant.md)
