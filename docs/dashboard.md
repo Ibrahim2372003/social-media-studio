@@ -21,7 +21,7 @@ Routing uses the URL hash, so no server rewrite rules are needed.
 - **Saving.** "Save version" sends `PATCH /posts/:id` with the `baseVersionId` the editor was opened on. If the post changed elsewhere the API answers 409; the editor keeps the user's text and offers to load the latest version.
 - **Direction.** Auto, LTR and RTL. Auto uses `dir="auto"`, so each line follows its first letter, which suits Arabic with English words. All previews (suggestions, versions, alternatives) use the same direction as the editor.
 - **Limits.** Character counts are shown per selected platform and turn red when over. The API stays the authority and rejects over-limit READY posts.
-- **AI panel.** Six operations. The assistant works on the saved version, so the buttons are disabled while there are unsaved changes. A text suggestion shows the original and the suggestion with a word-level diff. **Accept** saves it with `source: AI_ACCEPTED`. **Reject** drops it. **Try again** runs the same operation again. Review and Explain results are read-only. Alternatives can be accepted one by one.
+- **AI panel.** Seven operations. The assistant works on the saved version, so the buttons are disabled while there are unsaved changes. A text suggestion shows the original and the suggestion with a word-level diff. **Accept** saves it with `source: AI_ACCEPTED`. **Reject** drops it. **Try again** runs the same operation again. Review and Explain results are read-only. Alternatives can be accepted one by one.
 - **Version history.** Newest first, with the source (you, AI suggestion, restored). "Restore this version" creates a new version; nothing is deleted.
 - **Scheduling and publishing.** Status buttons follow the API's allowed transitions. "Publish now" sends one `Idempotency-Key` per version, so pressing it again after a network error replays the same request instead of publishing twice. Delivery states poll every 5 seconds while a delivery is pending or waiting to retry. Failed or waiting deliveries have "Retry now"; ambiguous ones have "Check outcome".
 - **States.** Every screen has a loading, error (with retry where it makes sense) and empty state.
@@ -33,6 +33,11 @@ Access and refresh tokens are stored in `localStorage`. This is simple but any s
 ## Analytics
 
 The analytics are computed in the browser from the latest 100 posts (the API page limit), and say so when there are more. There is no analytics endpoint and no per-platform engagement data: the mock platform and Telegram adapter do not return any.
+
+## Hashtags and best time (Phase 14)
+
+- **Hashtags** is a new AI operation (`HASHTAGS`, prompt version `writing-v2`). The mock provider is rule-based: it keeps the hashtags already in the post, then adds keyword-derived tags (Latin and Arabic, stopwords removed, at most ten). The response is validated like every other operation (each tag matches `#word`, no duplicates, at most ten), and "Add them to the post" goes through the normal accept flow, so it is a new version the user can undo.
+- **Best time** is computed in the browser from the user's own posts (`bestPublishTime`): the most common scheduled hour once there are at least three, otherwise a neutral 10:00. The publishing form shows it with a "Use" button that fills the next occurrence of that hour (`nextSlot`). There is no engagement data to learn from, and the UI says where the number comes from.
 
 ## Calendar (Phase 12)
 

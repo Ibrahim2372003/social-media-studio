@@ -2,9 +2,11 @@ import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Post } from '../api';
 import {
+  bestPublishTime,
   formatDateTime,
   NEXT_STATUSES,
   newIdempotencyKey,
+  nextSlot,
   PLATFORM_LABELS,
   toLocalInput,
 } from '../lib';
@@ -23,6 +25,13 @@ export function Publishing({
   const [when, setWhen] = useState(toLocalInput(post.scheduledAt));
   const keyRef = useRef<{ versionId: string; key: string } | null>(null);
   const versionId = post.currentVersion?.id ?? '';
+
+  const recent = useQuery({
+    queryKey: ['best-time-posts'],
+    queryFn: () => api.listPosts({ pageSize: 100 }),
+    staleTime: 60_000,
+  });
+  const best = recent.data ? bestPublishTime(recent.data.items) : null;
 
   const deliveries = useQuery({
     queryKey: ['deliveries', post.id],
@@ -107,6 +116,21 @@ export function Publishing({
                 onChange={(e) => setWhen(e.target.value)}
               />
             </label>
+            {best && (
+              <p className="basis-full text-xs text-slate-500">
+                Best time {String(best.hour).padStart(2, '0')}:00{' '}
+                {best.basis === 'history'
+                  ? `(from your last ${best.samples} scheduled posts)`
+                  : '(default; schedule a few posts and this follows your habit)'}{' '}
+                <button
+                  type="button"
+                  className="font-medium text-indigo-700 underline"
+                  onClick={() => setWhen(nextSlot(best.hour, best.minute))}
+                >
+                  Use
+                </button>
+              </p>
+            )}
             <button
               type="button"
               className={btnGhost}

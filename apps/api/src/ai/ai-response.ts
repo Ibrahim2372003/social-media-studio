@@ -4,6 +4,7 @@ import type {
   AiResult,
   AlternativesResult,
   ExplainResult,
+  HashtagsResult,
   ReviewResult,
   TextResult,
 } from './ai.types.js';
@@ -114,6 +115,21 @@ function alternativesResult(raw: Record<string, unknown>, request: AiRequest): A
   return { alternatives };
 }
 
+function hashtagsResult(raw: Record<string, unknown>): HashtagsResult {
+  const items = raw.hashtags;
+  if (!Array.isArray(items)) fail('hashtags must be an array');
+  const hashtags: string[] = [];
+  for (const item of items) {
+    if (typeof item !== 'string') fail('each hashtag must be a string');
+    const tag = item.trim();
+    if (!/^#[\p{L}\p{N}_]{1,60}$/u.test(tag)) fail(`invalid hashtag ${tag}`);
+    if (!hashtags.includes(tag)) hashtags.push(tag);
+  }
+  if (hashtags.length > 10) fail('too many hashtags');
+  const notes = strings(raw.notes ?? [], 'notes', MAX_NOTES);
+  return { hashtags, notes };
+}
+
 /** Checks a provider's raw output against the schema of the operation. */
 export function validateAiResult(
   operation: AiOperation,
@@ -132,5 +148,7 @@ export function validateAiResult(
       return explainResult(raw);
     case 'ALTERNATIVES':
       return alternativesResult(raw, request);
+    case 'HASHTAGS':
+      return hashtagsResult(raw);
   }
 }

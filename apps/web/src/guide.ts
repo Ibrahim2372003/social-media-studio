@@ -119,9 +119,10 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       'The assistant works on the saved version of your draft and never changes anything by itself.',
     steps: [
       'Save your draft first - the assistant buttons stay disabled while there are unsaved changes.',
-      'Pick an operation: Correct, Improve, Review, Explain, Alternatives or Adapt.',
+      'Pick an operation: Correct, Improve, Review, Explain, Alternatives, Adapt or Hashtags.',
       'Text suggestions appear next to your original with a word-level diff. Accept saves it as a new version, Reject drops it, Try again asks for another take.',
       'Review and Explain are read-only feedback. Alternatives can be accepted one by one.',
+      'Hashtags suggests up to ten tags from the post (it keeps the ones you already wrote); "Add them to the post" appends them at the end.',
       'Accepted suggestions appear in the version history marked as AI - you can always restore the version before them.',
     ],
   },
@@ -131,7 +132,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     intro: 'Posts move through DRAFT, READY and SCHEDULED.',
     steps: [
       'Mark a finished draft as READY. The API checks the content is non-empty, has a platform and fits every limit.',
-      'To schedule: move to SCHEDULED with a date and time. The worker publishes it when the time comes.',
+      'To schedule: move to SCHEDULED with a date and time. The worker publishes it when the time comes. The form also shows a suggested best time - the hour you usually schedule for, once you have a few posts - and "Use" fills it in.',
       'To publish immediately: use "Publish now". Retrying after a network error is safe - the same request is replayed instead of publishing twice.',
       'You can move a post back to DRAFT to keep editing, or ARCHIVED to put it away.',
     ],

@@ -26,6 +26,8 @@ const TASKS: Record<AiOperation, string> = {
     'Write different versions of the post with the same meaning. Schema: {"alternatives": [{"label": string, "text": string}]}',
   ADAPT:
     'Rewrite the post for the target platform, within its character limit, using its usual conventions. Schema: {"text": string, "notes": string[]}',
+  HASHTAGS:
+    'Suggest up to ten hashtags that fit the post, in the post language, each starting with #. Reuse the ones already in the post, do not repeat, avoid generic spam tags. Schema: {"hashtags": string[], "notes": string[]}',
 };
 
 export interface BuiltPrompt {
