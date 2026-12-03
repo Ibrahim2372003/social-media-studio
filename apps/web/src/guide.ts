@@ -194,6 +194,16 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     ],
   },
   {
+    id: 'weekly-summary',
+    title: 'Weekly summary',
+    intro: 'A short recap in your Telegram chat.',
+    steps: [
+      'Analytics has a "Send me this week\'s summary" button. It counts the past seven days from your own data: posts written, what was published per platform, failed deliveries, posts waiting for approval and what is scheduled ahead.',
+      'It goes to the same Telegram chat the bot publishes to, so nothing new to set up: the bot token and chat id already in the environment are enough.',
+      'Pressing it twice in the same week reuses the same request key, so a repeat does not create a second message. If Telegram is not configured the card says so instead of pretending it sent.',
+    ],
+  },
+  {
     id: 'tour',
     title: 'The tour and this guide',
     intro: 'This page is always here from the Guide link in the top bar.',

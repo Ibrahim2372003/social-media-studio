@@ -129,6 +129,13 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - Web: status-aware buttons in the publishing card (Request approval, Approve, Request changes, Withdraw), a reviewer note box, and the round's timestamps and latest note on screen. Pending posts are locked for editing.
 - Tests: transition table including the shortcuts that must stay closed, publishability checks for PENDING_APPROVAL and APPROVED, and the client `NEXT_STATUSES` contract.
 
+## Phase 16, Weekly summary to Telegram (implemented, in review)
+
+- `apps/api/src/reports/reports.module.ts`: pure `buildWeeklySummary` + `ReportsService` + `GET/POST /reports/weekly`. Counts the last seven days of posts and deliveries per user, sends through the existing `TelegramPublisher`, and reports the honest outcome (not configured, rate limited, ambiguous) instead of assuming success.
+- Web: a "Send me this week's summary" button in Analytics with the exact text shown, so the user sees what left the building.
+- Tests: builder cases (quiet week, per-platform counts, singular/plural, streak, size cap) and a database-backed e2e suite for preview, counting, missing Telegram and per-user isolation.
+- Not done yet: sending it automatically every week. The worker is the right place; the manual button came first because it needs no new scheduling surface.
+
 ## Open decisions to resolve before their phase
 
 - Multi-user approval: the approval flow is single-user today (the same person requests and approves). Real reviewers need user accounts and a role, which is the next thing to decide if he wants it.

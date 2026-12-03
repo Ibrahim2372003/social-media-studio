@@ -9,6 +9,7 @@ import { HealthController } from './health/health.controller.js';
 import { PostsModule } from './posts/posts.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { PublishingModule } from './publishing/publishing.module.js';
+import { ReportsModule } from './reports/reports.module.js';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { PublishingModule } from './publishing/publishing.module.js';
     CampaignsModule,
     PostsModule,
     PublishingModule,
+    ReportsModule,
     AiModule,
     LoggerModule.forRootAsync({
       inject: [ConfigService],
