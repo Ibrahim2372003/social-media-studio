@@ -101,6 +101,13 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - Pagination controls on the posts and campaigns lists (20 per page, Previous/Next, filters reset to page 1). The API paginated from the start; the client now uses it.
 - Tests: `guide.test.ts` covers the tour persistence helpers and the integrity of the tour steps and guide sections. No migration, no API change.
 
+## Phase 12, Content calendar (implemented, in review)
+
+- `#/calendar` page in `apps/web`: six-week monthly grid of scheduled posts, previous/next month and Today, chips with time and platforms, click-through to the workspace.
+- Drag a post to another day to reschedule it, keeping the time of day (`moveToDay` in `lib.ts`, tested).
+- API: `SCHEDULED -> SCHEDULED` is now a legal transition, accepted only with a valid future `scheduledAt` and only while the post has no deliveries (`changeStatus`), so a post that is already publishing cannot be silently moved. Unit and e2e tests cover both the allowed move and the refusal.
+- No migration, no new dependencies.
+
 ## Open decisions to resolve before their phase
 
 - Rich-text editor: Phase 9 shipped a plain-text editor on purpose (all platforms take plain text); revisit if formatting is needed.
