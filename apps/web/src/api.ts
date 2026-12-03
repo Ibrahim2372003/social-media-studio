@@ -74,7 +74,8 @@ export interface Delivery {
   updatedAt: string;
 }
 
-export type AiOperation = 'CORRECT' | 'IMPROVE' | 'REVIEW' | 'EXPLAIN' | 'ALTERNATIVES' | 'ADAPT';
+export type AiOperation =
+  'CORRECT' | 'IMPROVE' | 'REVIEW' | 'EXPLAIN' | 'ALTERNATIVES' | 'ADAPT' | 'HASHTAGS';
 
 export interface ReviewResult {
   verdict: 'ready' | 'needs_changes';
@@ -98,6 +99,10 @@ export interface ExplainResult {
 export interface AlternativesResult {
   alternatives: { label: string; text: string }[];
 }
+export interface HashtagsResult {
+  hashtags: string[];
+  notes: string[];
+}
 
 export interface AiSuggestion {
   operation: AiOperation;
@@ -109,7 +114,7 @@ export interface AiSuggestion {
   language: string;
   platform: string | null;
   original: string;
-  result: TextResult | ReviewResult | ExplainResult | AlternativesResult;
+  result: TextResult | ReviewResult | ExplainResult | AlternativesResult | HashtagsResult;
 }
 
 export class ApiError extends Error {
