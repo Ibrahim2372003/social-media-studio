@@ -1,5 +1,9 @@
 # Social Media Studio
 
+**Live demo:** <https://hima-social-studio.pages.dev> · sign in with `demo@studio.app` / `Studio-demo-2026`
+
+The demo runs on free tiers, so the first load after a quiet spell can take up to a minute while the API wakes up. The account is seeded with throwaway demo data, so click around freely.
+
 An AI-powered social media management platform: create campaigns, write and review posts with an AI writing assistant (Modern Standard Arabic, Egyptian Arabic, English and mixed text), schedule them, and publish them reliably across platforms.
 
 > **Status: Phase 18 (free public deployment and configuration docs) in review.** The API has campaigns and posts with draft history on Prisma/PostgreSQL, JWT auth with refresh-token rotation, and a publishing engine with idempotency, per-destination deliveries, retries and reconciliation. A separate worker (BullMQ on Redis) publishes scheduled posts and recovers after crashes. Telegram and LinkedIn are real publishing destinations; the other platforms use a deterministic mock. Posts carry images (Cloudinary free tier), go through an optional approval round, and can be planned on a calendar with templates, hashtag and best-time suggestions. The dashboard is a React app with full RTL and mixed Arabic-English support.
