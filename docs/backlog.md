@@ -167,6 +167,16 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - Tests: signature and claim unit tests (folder scoping, foreign URL, foreign public id, mock storage) and e2e cases for signing, registering, a foreign URL, an oversize claim and another user's post.
 - Not done: video uploads (same route with `resourceType: video`, 100 MB, MP4, 3 seconds to 15 minutes), and images and video on the publish path (Telegram and LinkedIn still post text only).
 
+## Phase 20, Video on a post (implemented, in review)
+
+- Same direct upload as images, with `resourceType: video`: the signature carries the video endpoint, the browser posts the file to `.../video/upload`, and `register` records it.
+- `PostMedia` gains `kind` (IMAGE or VIDEO) and `durationSeconds` (migration `20261204020000_media_video`). The workspace renders a `<video controls>` thumbnail for a video and shows the length next to the size.
+- Limits: 100 MB and MP4 only, between 3 seconds and 15 minutes, which is Cloudinary's free per-file cap and the duration both LinkedIn and Instagram accept. Images stay at 10 MB.
+- `MediaPanel` skips the canvas downscale for video, reads the length from the file before uploading, refuses an out-of-range clip before it is sent, and shows upload progress from `XMLHttpRequest`.
+- The assistant now says "No changes needed" instead of staying silent when a suggestion would change nothing.
+- Tests: video signing and caps in the storage spec, and e2e cases for a video with a duration and for a clip longer than 15 minutes.
+- Not done: publishing a video to LinkedIn (initializeUpload, part upload, finalize) and Instagram (container status poll until FINISHED). Those are the next phase.
+
 ## Open decisions to resolve before their phase
 
 - Publishing images: the media card stores and shows images, but publishers still send text only. Telegram can send a photo by URL; LinkedIn needs an image upload call first. Worth deciding before promising pictures in posts.
