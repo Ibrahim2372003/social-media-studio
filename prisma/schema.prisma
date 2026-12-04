@@ -189,6 +189,10 @@ model PostMedia {
   /// Provider-side id, used to delete the asset. Null for mock uploads.
   publicId    String?
   contentType String
+  /// IMAGE or VIDEO; the workspace renders each one differently.
+  kind        String   @default("IMAGE")
+  /// Length of a video in seconds. Null for images.
+  durationSeconds Int?
   bytes       Int
   filename    String
   /// True when nothing left the process (tests and local runs without keys).
