@@ -3,6 +3,7 @@ import {
   cloudinarySignature,
   isOwnedCloudinaryUrl,
   MAX_IMAGE_BYTES,
+  MAX_VIDEO_BYTES,
   MediaClaimError,
   mediaStorageFromEnv,
   MockMediaStorage,
@@ -107,6 +108,13 @@ describe('CloudinaryStorage direct uploads', () => {
     expect(signed.signature).toBe(
       cloudinarySignature({ folder: signed.folder, timestamp: signed.timestamp }, 'secret'),
     );
+  });
+
+  it('signs a video upload with the video endpoint and the 100 MB cap', async () => {
+    const signed = await storage.sign('user-1', 'video');
+    expect(signed.uploadUrl).toBe('https://api.cloudinary.com/v1_1/demo-cloud/video/upload');
+    expect(signed.maxBytes).toBe(MAX_VIDEO_BYTES);
+    expect(signed.allowedTypes).toEqual(['video/mp4']);
   });
 
   it('refuses a claim that is not one of our uploads, without calling the store', async () => {

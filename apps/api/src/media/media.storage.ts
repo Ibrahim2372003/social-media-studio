@@ -44,6 +44,8 @@ export interface MediaClaim {
   filename: string;
   /** Size the browser measured; the store's own answer wins when it has one. */
   bytes: number;
+  /** Length of a video in seconds, as the browser read it from the file. */
+  durationSeconds?: number;
 }
 
 export interface ClaimedMedia extends StoredMedia {
@@ -80,9 +82,29 @@ export interface MediaStorage {
 }
 
 export const MEDIA_STORAGE = 'MEDIA_STORAGE';
-/** Cloudinary's free plan takes 10 MB per image, so that is the app's ceiling. */
+/** Cloudinary's free plan takes 10 MB per image and 100 MB per video. */
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 export const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
+export const ALLOWED_VIDEO_TYPES = ['video/mp4'] as const;
+/** LinkedIn caps a post video at 15 minutes and so does Instagram, so that is ours too. */
+export const MIN_VIDEO_SECONDS = 3;
+export const MAX_VIDEO_SECONDS = 15 * 60;
+
+/** Which kind a content type belongs to, or null when we do not take it. */
+export function mediaKindFor(contentType: string): MediaKind | null {
+  if ((ALLOWED_IMAGE_TYPES as readonly string[]).includes(contentType)) return 'image';
+  if ((ALLOWED_VIDEO_TYPES as readonly string[]).includes(contentType)) return 'video';
+  return null;
+}
+
+export function maxBytesFor(kind: MediaKind): number {
+  return kind === 'video' ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+}
+
+export function allowedTypesFor(kind: MediaKind): readonly string[] {
+  return kind === 'video' ? ALLOWED_VIDEO_TYPES : ALLOWED_IMAGE_TYPES;
+}
 
 /**
  * Cloudinary signs an upload with the SHA-1 of the alphabetically sorted
@@ -192,14 +214,15 @@ export class CloudinaryStorage implements MediaStorage {
       folder,
       signature,
       uploadUrl: `${this.base()}/v1_1/${this.config.cloudName}/${kind}/upload`,
-      maxBytes: MAX_IMAGE_BYTES,
-      allowedTypes: ALLOWED_IMAGE_TYPES,
+      maxBytes: maxBytesFor(kind),
+      allowedTypes: allowedTypesFor(kind),
     };
   }
 
   async claim(ownerId: string, input: MediaClaim): Promise<ClaimedMedia> {
     const folder = this.folderFor(ownerId);
-    if (!isOwnedCloudinaryUrl(input.url, this.config.cloudName, folder)) {
+    const kind: MediaKind = input.contentType.startsWith('video/') ? 'video' : 'image';
+    if (!isOwnedCloudinaryUrl(input.url, this.config.cloudName, folder, kind)) {
       throw new MediaClaimError("That upload is not one of this account's images.", 'invalid');
     }
     if (!input.publicId.startsWith(`${folder}/`)) {
@@ -262,8 +285,8 @@ export class MockMediaStorage implements MediaStorage {
       folder: `mock/${ownerId}`,
       signature: 'mock-signature',
       uploadUrl: `https://mock.invalid/${kind}/upload`,
-      maxBytes: MAX_IMAGE_BYTES,
-      allowedTypes: ALLOWED_IMAGE_TYPES,
+      maxBytes: maxBytesFor(kind),
+      allowedTypes: allowedTypesFor(kind),
     };
   }
 

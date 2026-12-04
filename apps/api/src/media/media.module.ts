@@ -17,15 +17,19 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsInt, IsString, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 import { AuthModule } from '../auth/auth.module.js';
 import { CurrentUser, JwtAuthGuard, type AuthenticatedUser } from '../auth/jwt-auth.guard.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   ALLOWED_IMAGE_TYPES,
-  MAX_IMAGE_BYTES,
+  ALLOWED_VIDEO_TYPES,
+  MAX_VIDEO_SECONDS,
   MEDIA_STORAGE,
+  MIN_VIDEO_SECONDS,
   MediaClaimError,
+  maxBytesFor,
+  mediaKindFor,
   mediaStorageFromEnv,
   type MediaKind,
   type MediaStorage,
@@ -72,10 +76,23 @@ export class RegisterMediaDto {
   @IsInt()
   @Min(1)
   bytes!: number;
+
+  /** Length of a video in seconds, read in the browser before the upload. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  durationSeconds?: number;
+}
+
+/** Which kind of file the browser is about to upload. */
+export class SignUploadDto {
+  @IsOptional()
+  @IsIn(['image', 'video'])
+  kind?: MediaKind;
 }
 
 /**
- * Images attached to a post. The browser uploads the file straight to the media
+ * Images and videos attached to a post. The browser uploads the file straight to the media
  * storage with a signature minted here, so the bytes never pass through the API;
  * the row keeps the URL so the workspace, and later the publishers, can show and
  * use the image. The base64 route stays for tests and for clients that cannot
@@ -96,28 +113,43 @@ export class MediaService {
     if (!post) throw new NotFoundException('Post not found.');
   }
 
-  private assertImageType(contentType: string): void {
-    if (!(ALLOWED_IMAGE_TYPES as readonly string[]).includes(contentType)) {
+  /** Which kind of file this content type is, or a clear 400 when we do not take it. */
+  private kindOf(contentType: string): MediaKind {
+    const kind = mediaKindFor(contentType);
+    if (!kind) {
       throw new BadRequestException(
-        `Only ${ALLOWED_IMAGE_TYPES.join(', ')} can be attached to a post.`,
+        `Only ${[...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES].join(', ')} can be attached to a post.`,
+      );
+    }
+    return kind;
+  }
+
+  private assertSize(kind: MediaKind, bytes: number): void {
+    const max = maxBytesFor(kind);
+    if (bytes > max) {
+      throw new BadRequestException(
+        `${kind === 'video' ? 'Videos' : 'Images'} are limited to ${Math.round(max / (1024 * 1024))} MB.`,
       );
     }
   }
 
-  private assertImageSize(bytes: number): void {
-    if (bytes > MAX_IMAGE_BYTES) {
+  private assertDuration(kind: MediaKind, seconds: number | undefined): void {
+    if (kind !== 'video' || seconds === undefined) return;
+    if (seconds < MIN_VIDEO_SECONDS || seconds > MAX_VIDEO_SECONDS) {
       throw new BadRequestException(
-        `Images are limited to ${Math.round(MAX_IMAGE_BYTES / (1024 * 1024))} MB.`,
+        `Videos must run between ${MIN_VIDEO_SECONDS} seconds and ${MAX_VIDEO_SECONDS / 60} minutes.`,
       );
     }
   }
 
   async upload(userId: string, postId: string, dto: UploadMediaDto) {
     await this.assertPost(userId, postId);
-    this.assertImageType(dto.contentType);
+    // Videos only travel the direct route: a 100 MB file would never fit a JSON
+    // body, so this path stays images-only in practice.
+    const kind = this.kindOf(dto.contentType);
     const data = Buffer.from(dto.data, 'base64');
-    if (data.length === 0) throw new BadRequestException('The image is empty.');
-    this.assertImageSize(data.length);
+    if (data.length === 0) throw new BadRequestException('The file is empty.');
+    this.assertSize(kind, data.length);
     let stored;
     try {
       stored = await this.storage.upload(userId, {
@@ -139,6 +171,7 @@ export class MediaService {
         url: stored.url,
         publicId: stored.publicId,
         contentType: dto.contentType,
+        kind: kind.toUpperCase(),
         bytes: data.length,
         filename: dto.filename,
         mock: stored.mock,
@@ -163,7 +196,8 @@ export class MediaService {
   /** Records an upload the browser made itself, once we have confirmed it is ours. */
   async register(userId: string, postId: string, dto: RegisterMediaDto) {
     await this.assertPost(userId, postId);
-    this.assertImageType(dto.contentType);
+    const kind = this.kindOf(dto.contentType);
+    this.assertDuration(kind, dto.durationSeconds);
     let claimed;
     try {
       claimed = await this.storage.claim(userId, dto);
@@ -177,7 +211,7 @@ export class MediaService {
         `The image store rejected the upload: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
-    this.assertImageSize(claimed.bytes);
+    this.assertSize(kind, claimed.bytes);
     return this.prisma.postMedia.create({
       data: {
         postId,
@@ -185,6 +219,8 @@ export class MediaService {
         url: claimed.url,
         publicId: claimed.publicId,
         contentType: dto.contentType,
+        kind: kind.toUpperCase(),
+        durationSeconds: kind === 'video' ? (dto.durationSeconds ?? null) : null,
         bytes: claimed.bytes,
         filename: dto.filename,
         mock: claimed.mock,
@@ -211,8 +247,12 @@ export class MediaController {
 
   /** Signs one direct upload so the browser can send the file to the store itself. */
   @Post(':id/media/signature')
-  signature(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.media.signUpload(user.id, id);
+  signature(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SignUploadDto,
+  ) {
+    return this.media.signUpload(user.id, id, dto.kind ?? 'image');
   }
 
   /** Records a direct upload. The bytes never reach this endpoint. */

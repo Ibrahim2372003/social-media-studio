@@ -142,7 +142,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     title: 'Images on a post',
     intro: 'Attach a picture to the post you are writing.',
     steps: [
-      'In the writing workspace, the Media section takes PNG, JPEG, WebP or GIF files up to 10 MB. Pick a file and it uploads straight away; the thumbnail, name and size appear under the button.',
+      'In the writing workspace, the Media section takes PNG, JPEG, WebP or GIF files up to 10 MB, or an MP4 video up to 100 MB and 15 minutes. Pick a file and it uploads straight away with a progress bar; the thumbnail, name and size appear under the button.',
       'The browser asks the API for a signature for that one upload, then sends the file straight to Cloudinary free tier. The photo never passes through the API, no storage secret reaches the page, and there is no unsigned preset to configure. A large photo is scaled down in the browser first, so a phone picture uploads quickly.',
       'Remove deletes the attachment from the post. The stored file is left in place, so nothing is lost by accident.',
       'If the server has no Cloudinary keys it says so instead of pretending the image was saved; tests and CI use a local mock.',

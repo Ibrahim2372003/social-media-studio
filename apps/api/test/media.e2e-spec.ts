@@ -176,6 +176,41 @@ describeDb('Post media (database-backed e2e)', () => {
     expect(res.body.message).toContain('10 MB');
   });
 
+  it('records a video with its duration and kind', async () => {
+    const me = await http().get('/auth/me').set(auth()).expect(200);
+    const media = await http()
+      .post(`/posts/${postId}/media/register`)
+      .set(auth())
+      .send({
+        publicId: `mock/${me.body.id}/clip`,
+        url: `https://mock.invalid/media/${me.body.id}/clip.mp4`,
+        contentType: 'video/mp4',
+        filename: 'clip.mp4',
+        bytes: 5 * 1024 * 1024,
+        durationSeconds: 42,
+      })
+      .expect(201);
+    expect(media.body.kind).toBe('VIDEO');
+    expect(media.body.durationSeconds).toBe(42);
+  });
+
+  it('refuses a video longer than 15 minutes', async () => {
+    const me = await http().get('/auth/me').set(auth()).expect(200);
+    const res = await http()
+      .post(`/posts/${postId}/media/register`)
+      .set(auth())
+      .send({
+        publicId: `mock/${me.body.id}/long`,
+        url: `https://mock.invalid/media/${me.body.id}/long.mp4`,
+        contentType: 'video/mp4',
+        filename: 'long.mp4',
+        bytes: 1024,
+        durationSeconds: 20 * 60,
+      })
+      .expect(400);
+    expect(res.body.message).toContain('15 minutes');
+  });
+
   it('keeps another user out of the signature', async () => {
     await http().post(`/posts/${postId}/media/signature`).set(auth(otherToken)).expect(404);
   });
