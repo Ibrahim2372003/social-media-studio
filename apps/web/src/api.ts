@@ -70,6 +70,10 @@ export interface PostMedia {
   url: string;
   filename: string;
   contentType: string;
+  /** IMAGE or VIDEO. */
+  kind: 'IMAGE' | 'VIDEO';
+  /** Length of a video in seconds; null for images. */
+  durationSeconds: number | null;
   bytes: number;
   /** True when the upload never left the process (local/test runs). */
   mock: boolean;
@@ -343,12 +347,22 @@ export const api = {
     },
   ) => request<Post>(`/posts/${id}`, { method: 'PATCH', body }),
   /** Asks for a signature so the browser can upload the file straight to the store. */
-  mediaSignature: (postId: string) =>
-    request<MediaSignature>(`/posts/${postId}/media/signature`, { method: 'POST' }),
+  mediaSignature: (postId: string, kind: 'image' | 'video' = 'image') =>
+    request<MediaSignature>(`/posts/${postId}/media/signature`, {
+      method: 'POST',
+      body: { kind },
+    }),
   /** Records a direct upload the browser made; the bytes never reach the API. */
   registerMedia: (
     postId: string,
-    body: { publicId: string; url: string; contentType: string; filename: string; bytes: number },
+    body: {
+      publicId: string;
+      url: string;
+      contentType: string;
+      filename: string;
+      bytes: number;
+      durationSeconds?: number;
+    },
   ) => request<PostMedia>(`/posts/${postId}/media/register`, { method: 'POST', body }),
   /** Base64 upload through the API, kept for tests and clients that cannot upload directly. */
   uploadMedia: (postId: string, body: { filename: string; contentType: string; data: string }) =>
