@@ -1,2 +1,0 @@
-Temporary file: verifies that a push to main auto-deploys the Render API.
-Safe to delete.

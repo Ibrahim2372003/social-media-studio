@@ -1,1 +1,0 @@
-Second temporary test file for Render auto-deploy. Safe to delete together with deploy-check.txt.
