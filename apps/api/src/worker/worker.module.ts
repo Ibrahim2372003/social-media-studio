@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { validateEnv } from '../config/env.validation.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { DeliveryEngineModule } from '../publishing/delivery-engine.module.js';
+import { DeliverySweepService } from '../publishing/delivery-sweep.service.js';
 import { BullMqDeliveryQueue } from './bullmq-delivery-queue.js';
 import { DeliveryRunner } from './delivery-runner.service.js';
 import { DeliveryScheduler } from './delivery-scheduler.service.js';
@@ -18,6 +19,7 @@ import { DELIVERY_QUEUE } from './worker-rules.js';
   providers: [
     DeliveryRunner,
     DeliveryScheduler,
+    DeliverySweepService,
     WorkerService,
     {
       provide: DELIVERY_QUEUE,
@@ -29,6 +31,6 @@ import { DELIVERY_QUEUE } from './worker-rules.js';
       },
     },
   ],
-  exports: [DeliveryRunner, DeliveryScheduler, WorkerService],
+  exports: [DeliveryRunner, DeliveryScheduler, DeliverySweepService, WorkerService],
 })
 export class WorkerModule {}
