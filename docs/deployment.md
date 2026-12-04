@@ -28,10 +28,13 @@ recheck before relying on a number.
 
 Two consequences worth knowing up front:
 
-- **Render's free plan has no background workers.** Scheduled publishing needs the
-  worker (`docs/worker.md`), so in the demo a scheduled post stays `SCHEDULED`
-  and is never published. Publishing on demand still works, and reports honestly
-  when a platform is not configured.
+- **Render's free plan has no background workers.** Scheduled publishing normally
+  needs the worker (`docs/worker.md`), which wants Redis and a second process.
+  The demo instead runs the same sweep inside the API (`INLINE_SCHEDULER=1`), so
+  a scheduled post does publish: on the first tick after the service is awake.
+  While the service sleeps nothing runs, so a post due at 03:00 goes out when
+  someone next opens the site, not at 03:00. Use the worker when the exact time
+  matters.
 - **Nothing is stored on the Render disk.** Data lives in Neon, images in
   Cloudinary. That is also why a redeploy loses nothing that matters.
 
@@ -130,9 +133,11 @@ build on every push.
    its four posts should be there.
 3. Open a post, use the AI panel, the calendar, templates and hashtags. Those are
    all local to the API and need no external service.
-4. Try **Publish**. With Telegram and LinkedIn unset the delivery fails with
+4. Try **Publish**. Without Telegram credentials the delivery fails with
    `NOT_CONFIGURED`, which is the honest answer: no credentials were given, so
-   nothing was sent.
+   nothing was sent. With `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` set it
+   publishes to that chat for real, and the post's delivery shows `PUBLISHED`
+   with the message id.
 
 If the page loads but every request fails in the browser console with a CORS
 error, `CORS_ORIGIN` does not match the Pages origin exactly (scheme, host, no
@@ -176,15 +181,18 @@ Works with no external accounts:
 Needs something you have not configured:
 
 - **Publishing to Telegram or LinkedIn**: set the variables from `.env.example`
-  in Render -> Environment. Then it publishes for real.
+  in Render -> Environment. Then it publishes for real. Telegram is the cheap
+  one: a bot token from `@BotFather` and a channel, both free, no review
+  (`docs/telegram.md`).
 - **Image upload**: set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and
   `CLOUDINARY_API_SECRET` (from <https://cloudinary.com/console>, free plan).
   Without them the upload returns a clear "media storage is not configured".
   The browser uploads the file straight to Cloudinary with a signature the API
   mints, so the API holds the credentials but never the image bytes.
-- **Scheduled publishing and automatic retries**: needs the worker, and Render's
-  free plan has no background workers. The worker needs a Redis URL (Upstash has
-  a free tier) and a host that runs long-lived processes. Not part of the demo.
+- **Scheduled publishing and automatic retries**: the demo covers this with
+  `INLINE_SCHEDULER=1` (see above). The worker is the exact-timing answer and
+  needs a Redis URL (Upstash has a free tier) and a host that runs long-lived
+  processes. Not part of the free demo.
 - **Sending the weekly summary automatically**: same worker reason.
 
 ## The demo database is throwaway
