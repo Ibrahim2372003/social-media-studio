@@ -37,6 +37,32 @@ Then add `TELEGRAM` to a post's `targetPlatforms`.
 Without both variables, a Telegram delivery fails with the permanent error
 `NOT_CONFIGURED`. It is never silently sent to the mock.
 
+## On the free public demo
+
+Render's free plan runs one web service and no background worker, which is
+enough for Telegram: **Publish now** publishes inside the API request, so a
+post goes out the moment someone clicks it.
+
+1. Create the bot and the channel as above. Make the bot an administrator of
+   the channel with permission to post; a bot cannot post to a channel it does not
+   administer.
+2. In Render -> the API service -> **Environment**, add `TELEGRAM_BOT_TOKEN`
+   and `TELEGRAM_CHAT_ID`. Both are secrets of the deployment, not of the
+   repository: never commit them and never paste them into a chat.
+3. Redeploy. The service restarts with the variables in place.
+4. Open a post, tick **Telegram** in Target platforms, and press **Publish now**.
+   The delivery shows `PUBLISHED` and stores `<chat id>:<message id>`.
+
+Scheduled posts need something to run them. On the free plan set
+`INLINE_SCHEDULER=1` so the API does the sweep itself (`docs/worker.md`): the
+post publishes on the first tick after the service is awake, which can be late
+if the instance was asleep when the post was due.
+
+One destination chat per deployment: every Telegram delivery goes to
+`TELEGRAM_CHAT_ID`, whoever is logged in. That is fine for a demo with one
+channel; per-user destinations need the `SocialAccount` model from a later
+phase.
+
 ## Behavior
 
 | Telegram answer                                                 | Outcome           | Delivery state            |

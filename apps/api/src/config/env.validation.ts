@@ -159,6 +159,22 @@ export class EnvironmentVariables {
   @Min(30)
   @Max(3600)
   WORKER_LEASE_SECONDS: number = 120;
+
+  /**
+   * Publishes due scheduled posts and delayed retries inside the API process,
+   * with no worker and no Redis. Set to '1' on hosts that cannot run a second
+   * process (Render's free plan); leave unset everywhere else. See
+   * docs/worker.md.
+   */
+  @IsOptional()
+  @IsIn(['0', '1'])
+  INLINE_SCHEDULER?: string;
+
+  /** How often the inline scheduler looks for due work, in milliseconds. */
+  @IsInt()
+  @Min(15000)
+  @Max(900000)
+  INLINE_SCHEDULER_INTERVAL_MS: number = 60000;
 }
 
 /**

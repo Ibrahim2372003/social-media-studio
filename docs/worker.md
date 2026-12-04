@@ -17,6 +17,28 @@ npm run dev:worker        # worker in watch mode
 
 `REDIS_URL` is required by the worker. The API does not use Redis at all.
 
+## When the worker cannot run: the inline scheduler
+
+Render's free plan has no background workers and the worker needs Redis. On a
+host like that, set `INLINE_SCHEDULER=1` on the API. It runs the same sweep
+inside the API process every `INLINE_SCHEDULER_INTERVAL_MS` (default 60000) and
+then executes the due deliveries inline through the shared `DeliveryExecutor`.
+The database half of the sweep lives in `DeliverySweepService`, which both
+processes use, so the rules are identical.
+
+Differences from the worker:
+
+- No Redis and no queue: each tick reads PostgreSQL for work that is due now.
+- Timing follows the process. A free instance sleeps after 15 minutes without
+  traffic, so a scheduled post goes out on the first tick after the next
+  request wakes the service, not at the minute it was due. The worker publishes
+  within one sweep interval.
+- One tick runs at most 10 deliveries, so a backlog never stalls a request.
+
+Leave it off (`INLINE_SCHEDULER` unset) wherever a real worker runs. Two
+sweepers are safe because every step is idempotent, but the queue is the better
+tool when it is available.
+
 ## Division of labour
 
 | Piece               | Job                                                                |
@@ -101,12 +123,14 @@ PostgreSQL.
 
 ## Configuration
 
-| Variable                   | Default | Purpose                                         |
-| -------------------------- | ------- | ----------------------------------------------- |
-| `REDIS_URL`                | none    | Redis connection, required by the worker        |
-| `WORKER_CONCURRENCY`       | `5`     | Jobs processed in parallel                      |
-| `WORKER_SWEEP_INTERVAL_MS` | `15000` | Sweep interval and enqueue lookahead            |
-| `WORKER_LEASE_SECONDS`     | `120`   | Time before a running attempt counts as crashed |
+| Variable                       | Default | Purpose                                         |
+| ------------------------------ | ------- | ----------------------------------------------- |
+| `REDIS_URL`                    | none    | Redis connection, required by the worker        |
+| `WORKER_CONCURRENCY`           | `5`     | Jobs processed in parallel                      |
+| `WORKER_SWEEP_INTERVAL_MS`     | `15000` | Sweep interval and enqueue lookahead            |
+| `WORKER_LEASE_SECONDS`         | `120`   | Time before a running attempt counts as crashed |
+| `INLINE_SCHEDULER`             | unset   | `1` runs the sweep inside the API, no worker    |
+| `INLINE_SCHEDULER_INTERVAL_MS` | `60000` | How often the inline scheduler ticks            |
 
 ## Limits
 
@@ -123,6 +147,8 @@ PostgreSQL.
 ## Tests
 
 - `src/worker/worker-rules.spec.ts`: job ids and delays.
+- `src/publishing/inline-scheduler.service.spec.ts`: the inline scheduler's
+  tick, its off switch, a failing delivery, a lost claim and overlapping ticks.
 - `test/worker.e2e-spec.ts` (PostgreSQL, scripted publishers, fake queue):
   scheduling, early and racing sweeps, duplicate jobs, `Retry-After`,
   early-job deferral, retry completion, ambiguous outcomes, crash recovery
