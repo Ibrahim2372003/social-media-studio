@@ -42,7 +42,18 @@ services:
       - key: SEED_DEMO_DATA
         value: '1'
       # Telegram, LinkedIn and Cloudinary stay unset on purpose: the demo
-      # publishes nothing and says so. Add them here later if you want them.
+      # publishes nothing and says so. Fill them in the dashboard to publish
+      # for real; both Telegram values are needed together (docs/telegram.md).
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      # Render's free plan has no background workers, so the API runs the
+      # scheduling sweep itself (docs/worker.md). Inert if the value is removed.
+      - key: INLINE_SCHEDULER
+        value: '1'
+      - key: INLINE_SCHEDULER_INTERVAL_MS
+        value: '60000'
       - key: AI_PROVIDER
         value: mock
       - key: LOG_LEVEL
