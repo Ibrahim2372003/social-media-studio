@@ -310,6 +310,19 @@ function Suggestion({
   // Compare what a reader sees: a difference only in leading or trailing
   // whitespace is not a suggestion, and Accept should not be offered for it.
   const unchanged = r.text.trim() === s.original.trim();
+  // Silence after pressing an operation reads as a broken button, so say the
+  // suggestion changes nothing instead of showing a card that cannot be accepted.
+  if (unchanged) {
+    return (
+      <div className="mt-4 border-t border-slate-100 pt-3">
+        <p className="rounded-lg bg-slate-50 p-2 text-sm text-slate-600" role="status">
+          No changes needed: the suggestion is the same as the saved text, so there is nothing to
+          accept.
+        </p>
+        {meta}
+      </div>
+    );
+  }
   return (
     <div className="mt-4 border-t border-slate-100 pt-3">
       <div className="grid gap-3">
