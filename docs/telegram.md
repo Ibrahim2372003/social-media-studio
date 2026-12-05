@@ -90,8 +90,9 @@ phase.
   duplicate for Telegram.
 - Text only. Images, links previews control, edits and deletes are not
   implemented.
-- One destination chat per deployment (`TELEGRAM_CHAT_ID`). Per-user
-  accounts arrive with a `SocialAccount` model in a later phase.
+- One shared destination chat per deployment (`TELEGRAM_CHAT_ID`), used when
+  the user has not connected their own bot. Per-user accounts live in
+  `PlatformAccount`; see [credentials.md](credentials.md).
 - Telegram limits bots to about 20 messages per minute in one group and
   about one message per second in one chat. The engine honors `retry_after`.
 
