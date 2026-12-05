@@ -1,0 +1,56 @@
+# Keeps the free demo API awake so the inline scheduler can publish scheduled
+# posts close to their time.
+#
+# Render spins a Free web service down after 15 minutes without inbound
+# traffic, so without this a post due at 03:00 would wait until the next
+# visitor opened the site. A plain GET /health counts as inbound traffic.
+#
+# Cost: Render grants 750 Free instance hours per workspace per calendar month
+# and counts them only while a service is running (a spun-down service costs
+# nothing). One always-on service uses about 720-744 hours a month, so it fits
+# with roughly 6-30 hours to spare. There is no room for a second always-on
+# Free service in the same workspace.
+#
+# Caveats, on purpose:
+# - GitHub's scheduled workflows are best effort. A run can start several
+#   minutes late, and is skipped during periods of high load. Ten minutes
+#   leaves enough slack inside Render's 15-minute idle window.
+# - GitHub disables scheduled workflows in a public repository after 60 days
+#   without commit activity. Any push re-enables it.
+# - This only wakes the API. It publishes nothing and reads no data.
+name: Keep the demo API awake
+
+on:
+  schedule:
+    # Every 10 minutes. GitHub's minimum is 5; anything shorter than Render's
+    # 15-minute idle window would just be extra requests.
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keep-warm
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Wake the API and check it answers
+        run: |
+          set -euo pipefail
+          url="https://social-media-studio-api.onrender.com/health"
+          # A cold instance can take up to a minute to answer.
+          for attempt in 1 2 3; do
+            code=$(curl -sS -o /tmp/health.json -w '%{http_code}' --max-time 90 "$url" || true)
+            echo "attempt $attempt: HTTP ${code:-none}"
+            if [ "$code" = "200" ]; then
+              cat /tmp/health.json
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "the API did not answer with 200 in three attempts" >&2
+          exit 1

@@ -32,9 +32,16 @@ Two consequences worth knowing up front:
   needs the worker (`docs/worker.md`), which wants Redis and a second process.
   The demo instead runs the same sweep inside the API (`INLINE_SCHEDULER=1`), so
   a scheduled post does publish: on the first tick after the service is awake.
-  While the service sleeps nothing runs, so a post due at 03:00 goes out when
-  someone next opens the site, not at 03:00. Use the worker when the exact time
-  matters.
+  Use the worker when the exact time matters.
+- **Keeping the service awake.** A Free web service spins down after 15 minutes
+  without traffic, which would make a scheduled post wait for the next visitor.
+  The `Keep the demo API awake` workflow (`.github/workflows/keep-warm.yml`) pings
+  `/health` every 10 minutes, so the instance stays up and the scheduler ticks.
+  That uses about 720-744 of the 750 Free instance hours a workspace gets each
+  calendar month, which fits one always-on service and nothing more. GitHub's
+  cron is best effort (a run can start minutes late) and GitHub disables
+  scheduled workflows after 60 days without a commit, so the keep-alive is not
+  a guarantee; the worker is the dependable answer.
 - **Nothing is stored on the Render disk.** Data lives in Neon, images in
   Cloudinary. That is also why a redeploy loses nothing that matters.
 
