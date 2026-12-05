@@ -19,7 +19,13 @@ user. Swagger documents them under `publishing` and `deliveries`.
 | `POST /deliveries/:id/reconcile` | Resolve an ambiguous outcome with an idempotent retry       |
 
 `POST /posts/:id/publish` requires an `Idempotency-Key` header (1-200
-characters). The post must be `READY` or `SCHEDULED`.
+characters). The post must be `READY`, `APPROVED` or `SCHEDULED`.
+
+Pressing Publish now again on a version whose deliveries failed runs a new
+attempt on those same deliveries and keeps their platform idempotency keys, so
+a retry can never become a second post on the platform. A version that is
+already fully published is replayed from the stored idempotency record instead
+of being sent again.
 
 ## Delivery states
 
