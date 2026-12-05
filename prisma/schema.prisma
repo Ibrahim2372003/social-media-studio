@@ -20,6 +20,7 @@ model User {
   deliveries         Delivery[]
   media              PostMedia[]
   idempotencyRecords IdempotencyRecord[]
+  platformAccounts   PlatformAccount[]
 }
 
 model RefreshToken {
@@ -166,6 +167,9 @@ model Delivery {
   /// mid-attempt; the worker then recovers the delivery.
   leaseExpiresAt DateTime?
   lastError      String?
+  /// True when this delivery went out through the shared project account
+  /// rather than the user's own; the per-user daily cap counts these.
+  usedSharedCredentials Boolean  @default(false)
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
   attempts       PublishAttempt[]
@@ -238,4 +242,33 @@ model IdempotencyRecord {
 
   @@unique([userId, key])
   @@index([expiresAt])
+}
+
+/// A platform account the user connected so their posts go out as them
+/// instead of through the shared project account (docs/credentials.md).
+/// The secret is stored encrypted with AES-256-GCM and is never returned by
+/// the API.
+model PlatformAccount {
+  id              String   @id @default(uuid())
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId          String
+  platform        Platform
+  /// Base64 ciphertext of the secret (bot token, access token).
+  encryptedSecret String
+  /// Base64 initialisation vector and GCM authentication tag.
+  iv              String
+  authTag         String
+  keyVersion      Int      @default(1)
+  /// The account, for display: "@studio_bot".
+  label           String?
+  /// Where posts go: a chat id or handle. Not a secret.
+  targetId        String?
+  /// Human name of the destination, e.g. the channel title.
+  targetLabel     String?
+  status          String   @default("ACTIVE")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([userId, platform])
+  @@index([userId])
 }

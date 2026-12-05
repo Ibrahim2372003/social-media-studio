@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { CredentialsModule } from '../credentials/credentials.module.js';
 import { DeliveryExecutor } from './delivery-executor.service.js';
 import { PublisherRegistry, SOCIAL_PUBLISHERS } from './publisher.js';
 import { buildPublisherRegistry } from './publisher-registry.factory.js';
@@ -9,6 +10,7 @@ import { buildPublisherRegistry } from './publisher-registry.factory.js';
  * executor. The API imports it through PublishingModule, the worker directly.
  */
 @Module({
+  imports: [CredentialsModule],
   providers: [
     DeliveryExecutor,
     {

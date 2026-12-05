@@ -5,6 +5,7 @@ import { Analytics } from './pages/Analytics';
 import { Calendar } from './pages/Calendar';
 import { Templates } from './pages/Templates';
 import { Campaigns } from './pages/Campaigns';
+import { Connections } from './pages/Connections';
 import { Guide } from './pages/Guide';
 import { Posts } from './pages/Posts';
 import { Workspace } from './pages/Workspace';
@@ -17,6 +18,7 @@ const NAV = [
   { href: '#/templates', name: 'templates', label: 'Templates' },
   { href: '#/campaigns', name: 'campaigns', label: 'Campaigns' },
   { href: '#/analytics', name: 'analytics', label: 'Analytics' },
+  { href: '#/connections', name: 'connections', label: 'Connections' },
   { href: '#/guide', name: 'guide', label: 'Guide' },
 ];
 
@@ -78,6 +80,8 @@ function Shell() {
           <Templates />
         ) : route.name === 'analytics' ? (
           <Analytics />
+        ) : route.name === 'connections' ? (
+          <Connections />
         ) : route.name === 'guide' ? (
           <Guide />
         ) : (

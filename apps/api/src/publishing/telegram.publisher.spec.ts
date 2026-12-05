@@ -167,6 +167,32 @@ describe('TelegramPublisher', () => {
     expect(JSON.stringify(outcome)).not.toContain(TOKEN);
   });
 
+  it('posts with the user own bot when the delivery carries a target', async () => {
+    const ownToken = '999999:USER-token-not-real';
+    const ownChat = '-1009999999999';
+    const outcome = await publisher().publish({
+      content: 'mine',
+      idempotencyKey: 'k-target',
+      target: { botToken: ownToken, chatId: ownChat },
+    });
+    expect(outcome.kind).toBe('PUBLISHED');
+    expect(calls[0].url).toBe(`/bot${ownToken}/sendMessage`);
+    expect(calls[0].body.chat_id).toBe(ownChat);
+  });
+
+  it('works with only a user target and no shared configuration', async () => {
+    const bare = new TelegramPublisher(
+      config({ TELEGRAM_API_BASE_URL: baseUrl, PUBLISH_TIMEOUT_MS: 1000 }),
+    );
+    const outcome = await bare.publish({
+      content: 'mine',
+      idempotencyKey: 'k-only-target',
+      target: { botToken: '999999:USER-token-not-real', chatId: '-1009999999999' },
+    });
+    expect(outcome.kind).toBe('PUBLISHED');
+    expect(calls).toHaveLength(1);
+  });
+
   it('is registered for TELEGRAM while the other platforms stay on the mock adapter', () => {
     const registry = buildPublisherRegistry(config({}));
     expect(registry.forPlatform('TELEGRAM')).toBeInstanceOf(TelegramPublisher);

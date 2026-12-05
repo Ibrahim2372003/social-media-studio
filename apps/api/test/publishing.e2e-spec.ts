@@ -322,7 +322,9 @@ describeDb('Publishing (database-backed e2e)', () => {
     expect(again.body.deliveries).toHaveLength(1);
     expect(again.body.deliveries[0].platform).toBe('LINKEDIN');
     expect(again.body.deliveries[0].state).toBe('PUBLISHED');
-    expect(await prisma.delivery.count()).toBe(3);
+    // The failed delivery is retried in place (same platform idempotency key),
+    // so a republish adds no row: one delivery for X and one for LINKEDIN.
+    expect(await prisma.delivery.count()).toBe(2);
   });
 
   it("lists a post's deliveries newest first", async () => {

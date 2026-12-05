@@ -58,8 +58,9 @@ export class TelegramPublisher implements SocialPublisher {
   }
 
   async publish(request: PublishRequest): Promise<PublishOutcome> {
-    const token = this.token;
-    const chatId = this.chatId;
+    // A user's own bot wins over the shared project bot (docs/credentials.md).
+    const token = request.target?.botToken ?? this.token;
+    const chatId = request.target?.chatId ?? this.chatId;
     if (!token || !chatId) {
       return {
         kind: 'PERMANENT_ERROR',

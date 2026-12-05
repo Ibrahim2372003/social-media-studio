@@ -48,6 +48,17 @@ services:
         sync: false
       - key: TELEGRAM_CHAT_ID
         sync: false
+      # Per-user accounts are encrypted with this key. Render generates the
+      # value; when it is absent the key is derived from JWT_ACCESS_SECRET, so
+      # set it before anyone connects an account (docs/credentials.md).
+      - key: CREDENTIAL_ENCRYPTION_KEY
+        generateValue: true
+      # Shared-account guard: 5 posts a day per account through the shared
+      # destination, and the logins that are never capped.
+      - key: SHARED_PUBLISH_DAILY_CAP
+        value: '5'
+      - key: SHARED_PUBLISH_EXEMPT_EMAILS
+        sync: false
       # Render's free plan has no background workers, so the API runs the
       # scheduling sweep itself (docs/worker.md). Inert if the value is removed.
       - key: INLINE_SCHEDULER
