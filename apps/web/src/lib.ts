@@ -323,5 +323,6 @@ export function parseRoute(hash: string): { name: string; id?: string } {
   if (parts[0] === 'calendar') return { name: 'calendar' };
   if (parts[0] === 'templates') return { name: 'templates' };
   if (parts[0] === 'guide') return { name: 'guide' };
+  if (parts[0] === 'connections') return { name: 'connections' };
   return { name: 'home' };
 }
