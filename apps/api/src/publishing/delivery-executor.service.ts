@@ -1,12 +1,19 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DeliveryState, Prisma } from '@prisma/client';
+import { DeliveryState, Platform, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { decideNextState } from './delivery-rules.js';
+import { CredentialsService } from '../credentials/credentials.service.js';
+import { decideNextState, sharedQuotaExceeded } from './delivery-rules.js';
 import { DeliveryView, deliveryView } from './dto.js';
 import { PublisherRegistry, PublishOutcome, SOCIAL_PUBLISHERS } from './publisher.js';
 
 const withAttemptCount = { _count: { select: { attempts: true } } } as const;
+
+/**
+ * Platforms that post through a shared project account when the user has not
+ * connected their own. Those are the ones the per-user daily cap protects.
+ */
+const SHARED_DESTINATION_PLATFORMS: Platform[] = ['TELEGRAM', 'LINKEDIN'];
 
 /**
  * Runs publication attempts. Shared by the API (immediate publish, manual
@@ -22,14 +29,28 @@ export class DeliveryExecutor {
   private readonly logger = new Logger(DeliveryExecutor.name);
   readonly maxAttempts: number;
   readonly leaseSeconds: number;
+  /** Posts one account may send through a shared account in 24h. 0 disables it. */
+  readonly sharedDailyCap: number;
+  private readonly sharedFooter: string;
+  /** Logins the cap never applies to: the owner's own account. */
+  private readonly sharedExemptEmails: ReadonlySet<string>;
 
   constructor(
     private readonly prisma: PrismaService,
     @Inject(SOCIAL_PUBLISHERS) private readonly publishers: PublisherRegistry,
+    private readonly credentials: CredentialsService,
     config: ConfigService,
   ) {
     this.maxAttempts = config.get<number>('PUBLISH_MAX_ATTEMPTS') ?? 5;
     this.leaseSeconds = config.get<number>('WORKER_LEASE_SECONDS') ?? 120;
+    this.sharedDailyCap = config.get<number>('SHARED_PUBLISH_DAILY_CAP') ?? 3;
+    this.sharedFooter = (config.get<string>('SHARED_PUBLISH_FOOTER') ?? '').trim();
+    this.sharedExemptEmails = new Set(
+      (config.get<string>('SHARED_PUBLISH_EXEMPT_EMAILS') ?? '')
+        .split(',')
+        .map((email) => email.trim().toLowerCase())
+        .filter(Boolean),
+    );
   }
 
   /**
@@ -78,17 +99,39 @@ export class DeliveryExecutor {
   async runClaimed(deliveryId: string, attemptNumber: number): Promise<DeliveryView> {
     const delivery = await this.prisma.delivery.findUniqueOrThrow({
       where: { id: deliveryId },
-      include: { postVersion: true },
+      include: { postVersion: true, user: { select: { email: true } } },
     });
 
+    const target = await this.resolveTarget(delivery.platform, delivery.userId);
+    const usesSharedAccount =
+      SHARED_DESTINATION_PLATFORMS.includes(delivery.platform) && target === null;
+    let publishedOnShared = false;
     let outcome: PublishOutcome;
     const startedAt = new Date();
     try {
-      const publisher = this.publishers.forPlatform(delivery.platform);
-      outcome = await publisher.publish({
-        content: delivery.postVersion.content,
-        idempotencyKey: delivery.idempotencyKey,
-      });
+      if (
+        usesSharedAccount &&
+        (await this.sharedQuotaReached(delivery.userId, delivery.user.email))
+      ) {
+        outcome = {
+          kind: 'PERMANENT_ERROR',
+          message: `This account reached its daily limit of ${this.sharedDailyCap} posts on the shared project account. Connect your own account to keep publishing.`,
+          httpStatus: 0,
+          errorCode: 'SHARED_QUOTA_REACHED',
+        };
+      } else {
+        const publisher = this.publishers.forPlatform(delivery.platform);
+        const content =
+          usesSharedAccount && this.sharedFooter
+            ? `${delivery.postVersion.content}\n\n${this.sharedFooter}`
+            : delivery.postVersion.content;
+        outcome = await publisher.publish({
+          content,
+          idempotencyKey: delivery.idempotencyKey,
+          ...(target ? { target } : {}),
+        });
+        publishedOnShared = usesSharedAccount && outcome.kind === 'PUBLISHED';
+      }
     } catch (error) {
       // A misbehaving adapter is a transient error, never a crash.
       const message = error instanceof Error ? error.message : String(error);
@@ -120,6 +163,7 @@ export class DeliveryExecutor {
         nextRetryAt: decision.nextRetryAt,
         leaseExpiresAt: null,
         remoteId: outcome.kind === 'PUBLISHED' ? outcome.remoteId : delivery.remoteId,
+        usedSharedCredentials: delivery.usedSharedCredentials || publishedOnShared,
       },
       include: withAttemptCount,
     });
@@ -127,5 +171,39 @@ export class DeliveryExecutor {
       `delivery ${delivery.id} (${delivery.platform}) attempt ${attemptNumber}: ${decision.outcome} -> ${decision.state}`,
     );
     return deliveryView(updated);
+  }
+
+  /**
+   * The user's own credentials for a platform, when they connected any. A
+   * lookup failure falls back to the shared account instead of failing the
+   * delivery.
+   */
+  private async resolveTarget(platform: Platform, userId: string) {
+    if (platform !== 'TELEGRAM') return null;
+    try {
+      return await this.credentials.resolveTelegramTarget(userId);
+    } catch (error) {
+      this.logger.warn(
+        `could not resolve ${platform} credentials for user ${userId}: ${String(error)}`,
+      );
+      return null;
+    }
+  }
+
+  /** Whether this account used up its shared-account allowance today. */
+  private async sharedQuotaReached(userId: string, email: string): Promise<boolean> {
+    if (this.sharedDailyCap <= 0) return false;
+    // The owner's own login is never capped (docs/credentials.md).
+    if (this.sharedExemptEmails.has(email.toLowerCase())) return false;
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const used = await this.prisma.delivery.count({
+      where: {
+        userId,
+        platform: { in: [...SHARED_DESTINATION_PLATFORMS] },
+        usedSharedCredentials: true,
+        createdAt: { gte: since },
+      },
+    });
+    return sharedQuotaExceeded(used, this.sharedDailyCap);
   }
 }
