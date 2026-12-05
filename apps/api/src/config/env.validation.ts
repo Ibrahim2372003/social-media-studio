@@ -77,6 +77,40 @@ export class EnvironmentVariables {
   TELEGRAM_API_BASE_URL?: string;
 
   /**
+   * Key material for encrypting per-user platform credentials. Unset means the
+   * key is derived from JWT_ACCESS_SECRET, so rotating that secret makes users
+   * reconnect their accounts (docs/credentials.md).
+   */
+  @IsOptional()
+  @IsString()
+  CREDENTIAL_ENCRYPTION_KEY?: string;
+
+  /**
+   * How many posts one account may publish through a shared project account in
+   * 24 hours. 0 turns the cap off.
+   */
+  @IsInt()
+  @Min(0)
+  @Max(1000)
+  SHARED_PUBLISH_DAILY_CAP: number = 5;
+
+  /**
+   * Accounts that never count against the shared-account cap, comma-separated
+   * (the owner's own login). Everyone else is capped.
+   */
+  @IsOptional()
+  @IsString()
+  SHARED_PUBLISH_EXEMPT_EMAILS?: string;
+
+  /**
+   * Text appended to posts that go out through a shared project account, so
+   * readers can tell them apart. Empty keeps them clean.
+   */
+  @IsOptional()
+  @IsString()
+  SHARED_PUBLISH_FOOTER?: string = 'posted via the Social Media Studio demo';
+
+  /**
    * LinkedIn member access token with `w_member_social` (Phase 10). Secret:
    * set it in the environment of the API and worker only, never in the
    * repository. Tokens expire after about 60 days; see docs/linkedin.md.
