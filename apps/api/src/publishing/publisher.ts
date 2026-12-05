@@ -3,6 +3,18 @@ import { Platform } from '@prisma/client';
 /** Injection token for the platform -> publisher registry. */
 export const SOCIAL_PUBLISHERS = 'SOCIAL_PUBLISHERS';
 
+/**
+ * Where one delivery goes when the user connected their own account. Only
+ * Telegram has per-user credentials so far; a platform with a different shape
+ * adds its own variant when it gets one.
+ */
+export interface PublishTarget {
+  /** Token of the user's own bot. */
+  botToken: string;
+  /** Chat the bot posts to. */
+  chatId: string;
+}
+
 export interface PublishRequest {
   /** Full text of the pinned post version. */
   content: string;
@@ -12,6 +24,11 @@ export interface PublishRequest {
    * remote post.
    */
   idempotencyKey: string;
+  /**
+   * The user's own account for this platform. Absent means the delivery uses
+   * the shared project account from configuration.
+   */
+  target?: PublishTarget;
 }
 
 /**
