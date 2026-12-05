@@ -5,6 +5,7 @@ import { AiModule } from './ai/ai.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { validateEnv } from './config/env.validation.js';
 import { CampaignsModule } from './campaigns/campaigns.module.js';
+import { CredentialsModule } from './credentials/credentials.module.js';
 import { HealthController } from './health/health.controller.js';
 import { MediaModule } from './media/media.module.js';
 import { PostsModule } from './posts/posts.module.js';
@@ -20,6 +21,7 @@ import { ReportsModule } from './reports/reports.module.js';
     CampaignsModule,
     PostsModule,
     MediaModule,
+    CredentialsModule,
     PublishingModule,
     ReportsModule,
     AiModule,
