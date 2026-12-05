@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://hima-social-studio.pages.dev/sitemap.xml
