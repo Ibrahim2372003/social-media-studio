@@ -57,6 +57,11 @@ export interface StateDecision {
  * - an ambiguous outcome is never blindly republished: the delivery waits in
  *   RECONCILIATION_REQUIRED for an idempotent retry with the same key.
  */
+/** Whether an account has used up its shared-account allowance. 0 means no cap. */
+export function sharedQuotaExceeded(published: number, cap: number): boolean {
+  return cap > 0 && published >= cap;
+}
+
 export function decideNextState(
   outcome: PublishOutcome,
   attemptNumber: number,
