@@ -71,16 +71,24 @@ export class PublishingService {
     const existing = await this.prisma.idempotencyRecord.findUnique({
       where: { userId_key: { userId, key } },
     });
+    // The key may come back with a stored result whose deliveries failed. That
+    // is the user pressing "Publish now" again on a post that did not go out,
+    // and replaying the failure would silently do nothing; the request below
+    // retries those deliveries instead. A stored result that is fully
+    // published is replayed untouched.
+    let recordId: string | undefined;
     if (existing && existing.expiresAt.getTime() > Date.now()) {
       if (existing.requestHash !== hash) {
         throw new ConflictException(
           'This Idempotency-Key was already used with a different request. Use a new key.',
         );
       }
-      if (existing.response) return existing.response as unknown as PublishResultView;
-      return this.waitForStoredResponse(existing.id);
+      const stored = existing.response as unknown as PublishResultView | null;
+      if (!stored) return this.waitForStoredResponse(existing.id);
+      if (stored.deliveries.every((delivery) => delivery.state === 'PUBLISHED')) return stored;
+      recordId = existing.id;
     }
-    if (existing) {
+    if (existing && !recordId) {
       // Expired keys are outside the retention window: start fresh.
       await this.prisma.idempotencyRecord.delete({ where: { id: existing.id } });
     }
@@ -89,21 +97,24 @@ export class PublishingService {
     // duplicate waits for the winner's response instead of tripping the
     // in-progress guard below. Failures delete the placeholder, so a
     // rejected request never burns the key.
-    let recordId: string;
-    try {
-      const record = await this.prisma.idempotencyRecord.create({
-        data: {
-          userId,
-          key,
-          requestHash: hash,
-          expiresAt: new Date(Date.now() + this.idempotencyTtlHours * 3_600_000),
-        },
-      });
-      recordId = record.id;
-    } catch (error) {
-      if (isUniqueViolation(error)) return this.replayAfterRace(userId, key, hash);
-      throw error;
+    if (!recordId) {
+      try {
+        const record = await this.prisma.idempotencyRecord.create({
+          data: {
+            userId,
+            key,
+            requestHash: hash,
+            expiresAt: new Date(Date.now() + this.idempotencyTtlHours * 3_600_000),
+          },
+        });
+        recordId = record.id;
+      } catch (error) {
+        if (isUniqueViolation(error)) return this.replayAfterRace(userId, key, hash);
+        throw error;
+      }
     }
+    if (!recordId) throw new ConflictException('Could not claim this Idempotency-Key; try again.');
+    const claimedRecordId = recordId;
 
     try {
       // APPROVED belongs here: the approval round ends with a post that is ready to
@@ -119,7 +130,7 @@ export class PublishingService {
 
       const prior = await this.prisma.delivery.findMany({
         where: { postId: post.id, postVersionId: current.id },
-        select: { platform: true, state: true },
+        select: { id: true, platform: true, state: true },
       });
       if (prior.some((d) => (ACTIVE_STATES as readonly string[]).includes(d.state))) {
         throw new ConflictException('Publishing is already in progress for this version.');
@@ -127,15 +138,49 @@ export class PublishingService {
       const published = new Set(
         prior.filter((d) => d.state === 'PUBLISHED').map((d) => d.platform),
       );
-      const remaining = post.targetPlatforms.filter((platform) => !published.has(platform));
-      if (remaining.length === 0) {
+      if (post.targetPlatforms.every((platform) => published.has(platform))) {
         throw new ConflictException('This version is already published to every target platform.');
       }
 
-      const deliveries = await this.createDeliveries(userId, post.id, current.id, remaining, key);
+      // A platform whose delivery already failed gets another attempt on the
+      // SAME delivery, so the platform's idempotency key is unchanged and a
+      // publish that did go through remotely can never become a second post.
+      const retryable = new Map(
+        prior
+          .filter(
+            (d) =>
+              !published.has(d.platform) &&
+              (RETRYABLE_STATES as readonly string[]).includes(d.state),
+          )
+          .map((d) => [d.platform, d.id] as const),
+      );
+      const remaining = post.targetPlatforms.filter(
+        (platform) => !published.has(platform) && !retryable.has(platform),
+      );
+
+      // Check every retry budget before running anything, so one exhausted
+      // platform cannot leave the others published and the request half done.
+      const retryAttempts = new Map<Platform, number>();
+      for (const [platform, deliveryId] of retryable) {
+        const attempts = await this.prisma.publishAttempt.count({ where: { deliveryId } });
+        if (attempts >= this.maxAttempts) {
+          throw new ConflictException(
+            `The retry budget for ${platform} is used up (${attempts} of ${this.maxAttempts} attempts). ` +
+              'Edit the post to start a new version, then publish that.',
+          );
+        }
+        retryAttempts.set(platform, attempts + 1);
+      }
+
+      const created = await this.createDeliveries(userId, post.id, current.id, remaining, key);
       const views: DeliveryView[] = [];
-      for (const delivery of deliveries) {
+      for (const delivery of created) {
         views.push(await this.runAttempt(delivery.id, 1));
+      }
+      for (const [platform, deliveryId] of retryable) {
+        views.push(
+          await this.runAttempt(deliveryId, retryAttempts.get(platform) ?? 1, RETRYABLE_STATES),
+        );
       }
       const body: PublishResultView = {
         postId: post.id,
@@ -143,15 +188,18 @@ export class PublishingService {
         deliveries: views,
       };
       await this.prisma.idempotencyRecord.update({
-        where: { id: recordId },
-        data: { response: body as unknown as Prisma.InputJsonValue },
+        where: { id: claimedRecordId },
+        data: {
+          response: body as unknown as Prisma.InputJsonValue,
+          expiresAt: new Date(Date.now() + this.idempotencyTtlHours * 3_600_000),
+        },
       });
       return body;
     } catch (error) {
       // A failed first request must not hold the key hostage. Deliveries
       // that were created stay; the in-progress guard blocks duplicates.
       await this.prisma.idempotencyRecord.deleteMany({
-        where: { id: recordId, response: { equals: Prisma.DbNull } },
+        where: { id: claimedRecordId, response: { equals: Prisma.DbNull } },
       });
       throw error;
     }
