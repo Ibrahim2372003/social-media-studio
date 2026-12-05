@@ -177,6 +177,16 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - Tests: video signing and caps in the storage spec, and e2e cases for a video with a duration and for a clip longer than 15 minutes.
 - Not done: publishing a video to LinkedIn (initializeUpload, part upload, finalize) and Instagram (container status poll until FINISHED). Those are the next phase.
 
+## Phase 21, Per-user platform accounts (Telegram first)
+
+- `PlatformAccount` model and migration `20261205160000_platform_accounts`: one row per user and platform, secret sealed with AES-256-GCM, plus `Delivery.usedSharedCredentials` for the cap.
+- `CredentialsService` resolves a delivery's own account and decrypts it; `TelegramPublisher` posts with it when present and falls back to `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` when not. The rest of the engine is untouched.
+- `GET /platform-accounts`, `POST /platform-accounts/telegram` (verified against Telegram before storing), `DELETE /platform-accounts/:platform`. Secrets are never returned.
+- A **Connections** page in the app: per-platform cards, the three-step bot setup, connect and disconnect.
+- Shared-account guard: `SHARED_PUBLISH_DAILY_CAP` (5), `SHARED_PUBLISH_EXEMPT_EMAILS` for the owner's login, and `SHARED_PUBLISH_FOOTER` so shared posts say where they came from.
+- Docs: [credentials.md](credentials.md). Tests: secret box, publisher target, cap boundary.
+- Not done: LinkedIn, Facebook and Instagram connections; they need OAuth and real adapters first.
+
 ## Open decisions to resolve before their phase
 
 - Publishing images: the media card stores and shows images, but publishers still send text only. Telegram can send a photo by URL; LinkedIn needs an image upload call first. Worth deciding before promising pictures in posts.
@@ -185,4 +195,5 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - Real AI provider: access, pricing, privacy, Arabic quality (still open after Phase 8; criteria in ai-assistant.md).
 
 - Deploying the worker on a free tier: scheduled publishing needs a long-lived process plus Redis. Options are a host with a free background worker, or a scheduled job that runs the worker's sweep. Decide only if the demo should publish on a schedule.
+- Per-user credentials for LinkedIn, Facebook and Instagram: Telegram ships first (Phase 21); the others need OAuth and real adapters. Decide the order when their adapters exist.
 - Demo data reset: the public demo's Neon branch is throwaway. Decide whether it needs a scheduled reset (a free Neon branch reset, or a cron in the deploy pipeline) or whether "anyone can register, data may vanish" is enough.
