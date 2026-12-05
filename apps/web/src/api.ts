@@ -40,6 +40,18 @@ export type DeliveryState =
   | 'RECONCILIATION_REQUIRED'
   | 'CANCELLED';
 
+export interface PlatformAccountView {
+  platform: Platform;
+  /** The account, for display: "@studio_bot". */
+  label: string | null;
+  /** Where posts go: a chat id or handle. */
+  targetId: string | null;
+  /** Human name of the destination, e.g. the channel title. */
+  targetLabel: string | null;
+  status: string;
+  createdAt: string;
+}
+
 export interface Page<T> {
   items: T[];
   page: number;
@@ -395,4 +407,10 @@ export const api = {
   retryDelivery: (id: string) => request<Delivery>(`/deliveries/${id}/retry`, { method: 'POST' }),
   reconcileDelivery: (id: string) =>
     request<Delivery>(`/deliveries/${id}/reconcile`, { method: 'POST' }),
+
+  listPlatformAccounts: () => request<PlatformAccountView[]>('/platform-accounts'),
+  connectTelegramAccount: (body: { botToken: string; chatId: string }) =>
+    request<PlatformAccountView>('/platform-accounts/telegram', { method: 'POST', body }),
+  disconnectPlatformAccount: (platform: Platform) =>
+    request<void>(`/platform-accounts/${platform.toLowerCase()}`, { method: 'DELETE' }),
 };
