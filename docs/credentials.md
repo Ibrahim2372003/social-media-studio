@@ -71,14 +71,20 @@ platform and passes it in `PublishRequest.target`, which is a union:
 `{ platform: 'LINKEDIN', accessToken, authorUrn? }`. `TelegramPublisher` posts
 with that bot and chat when the target is present, and with
 `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` when it is not. `LinkedInPublisher`
-posts with the member token and URN when the target is present, and with
-`LINKEDIN_ACCESS_TOKEN` when it is not. Everything else in the engine (claims,
+posts with the member token and URN when the target is present, and fails with
+the permanent error `LINKEDIN_NOT_CONNECTED` when it is not: there is no shared
+LinkedIn identity to fall back to. Everything else in the engine (claims,
 retries, reconciliation, the inline scheduler) is unchanged, so a scheduled
 post and a manual one behave the same.
 
 ## Shared-account guard
 
-Two settings keep the shared account from being a free megaphone:
+Only Telegram and Facebook post through the shared project account. LinkedIn
+is deliberately not on that list: its token belongs to one person, so a
+"shared" LinkedIn post would publish under that person's name. A LinkedIn
+delivery without the owner's own connection fails closed instead.
+
+Three settings keep the shared account from being a free megaphone:
 
 - `SHARED_PUBLISH_DAILY_CAP` (default `5`): how many posts one account may
   send through a shared account in 24 hours. A post over the cap fails with
