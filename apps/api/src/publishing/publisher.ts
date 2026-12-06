@@ -4,16 +4,26 @@ import { Platform } from '@prisma/client';
 export const SOCIAL_PUBLISHERS = 'SOCIAL_PUBLISHERS';
 
 /**
- * Where one delivery goes when the user connected their own account. Only
- * Telegram has per-user credentials so far; a platform with a different shape
+ * Where one delivery goes when the user connected their own account. Each
+ * platform has its own shape: Telegram posts with the user's bot, LinkedIn
+ * with the member token from the OAuth flow. A platform with a different shape
  * adds its own variant when it gets one.
  */
-export interface PublishTarget {
-  /** Token of the user's own bot. */
-  botToken: string;
-  /** Chat the bot posts to. */
-  chatId: string;
-}
+export type PublishTarget =
+  | {
+      platform: 'TELEGRAM';
+      /** Token of the user's own bot. */
+      botToken: string;
+      /** Chat the bot posts to. */
+      chatId: string;
+    }
+  | {
+      platform: 'LINKEDIN';
+      /** The member's own access token from the connect flow. */
+      accessToken: string;
+      /** `urn:li:person:<id>`; absent when the app cannot resolve the member. */
+      authorUrn?: string;
+    };
 
 export interface PublishRequest {
   /** Full text of the pinned post version. */
