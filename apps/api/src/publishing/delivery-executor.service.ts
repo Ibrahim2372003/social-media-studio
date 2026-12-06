@@ -18,7 +18,7 @@ const withAttemptCount = { _count: { select: { attempts: true } } } as const;
  * Platforms that post through a shared project account when the user has not
  * connected their own. Those are the ones the per-user daily cap protects.
  */
-const SHARED_DESTINATION_PLATFORMS: Platform[] = ['TELEGRAM', 'LINKEDIN'];
+const SHARED_DESTINATION_PLATFORMS: Platform[] = ['TELEGRAM', 'LINKEDIN', 'FACEBOOK'];
 
 /**
  * Runs publication attempts. Shared by the API (immediate publish, manual
@@ -184,11 +184,12 @@ export class DeliveryExecutor {
    * delivery.
    */
   private async resolveTarget(platform: Platform, userId: string): Promise<PublishTarget | null> {
-    if (platform !== 'TELEGRAM' && platform !== 'LINKEDIN') return null;
+    if (platform !== 'TELEGRAM' && platform !== 'LINKEDIN' && platform !== 'FACEBOOK') return null;
     try {
-      return platform === 'TELEGRAM'
-        ? await this.credentials.resolveTelegramTarget(userId)
-        : await this.credentials.resolveLinkedInTarget(userId);
+      if (platform === 'TELEGRAM') return await this.credentials.resolveTelegramTarget(userId);
+      return platform === 'LINKEDIN'
+        ? await this.credentials.resolveLinkedInTarget(userId)
+        : await this.credentials.resolveFacebookTarget(userId);
     } catch (error) {
       this.logger.warn(
         `could not resolve ${platform} credentials for user ${userId}: ${String(error)}`,
