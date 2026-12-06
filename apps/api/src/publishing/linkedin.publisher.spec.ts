@@ -19,6 +19,7 @@ describe('LinkedInPublisher', () => {
     url: string;
     headers: Record<string, unknown>;
     body: Record<string, unknown>;
+    raw: string;
   }[];
   let reply: (
     req: import('node:http').IncomingMessage,
@@ -54,11 +55,13 @@ describe('LinkedInPublisher', () => {
       let raw = '';
       req.on('data', (chunk) => (raw += chunk));
       req.on('end', () => {
+        const type = String(req.headers['content-type'] ?? '');
         calls.push({
           method: req.method ?? '',
           url: req.url ?? '',
           headers: req.headers,
-          body: raw ? JSON.parse(raw) : {},
+          body: type.includes('application/json') && raw ? JSON.parse(raw) : {},
+          raw,
         });
         reply(req, res);
       });
@@ -76,9 +79,17 @@ describe('LinkedInPublisher', () => {
     reply = (_req, res) => json(res, 201, {}, { 'x-restli-id': 'urn:li:share:7001' });
   });
 
+  const target = (extra: Record<string, unknown> = {}) => ({
+    platform: 'LINKEDIN' as const,
+    accessToken: TOKEN,
+    authorUrn: AUTHOR,
+    ...extra,
+  });
+
   const request = (content = 'Launching Social Media Studio today!') => ({
     content,
     idempotencyKey: 'k-1',
+    target: target(),
   });
 
   it('registers LinkedIn as a real destination and keeps X on the mock', () => {
@@ -87,9 +98,24 @@ describe('LinkedInPublisher', () => {
     expect(registry.forPlatform('X')).not.toBeInstanceOf(LinkedInPublisher);
   });
 
-  it('fails permanently with NOT_CONFIGURED when the token is missing', async () => {
-    const outcome = await publisher({ LINKEDIN_ACCESS_TOKEN: undefined }).publish(request());
-    expect(outcome).toMatchObject({ kind: 'PERMANENT_ERROR', errorCode: 'NOT_CONFIGURED' });
+  it('fails closed with LINKEDIN_NOT_CONNECTED when the owner has no account', async () => {
+    const outcome = await publisher().publish({ content: 'hello', idempotencyKey: 'k-0' });
+    expect(outcome).toMatchObject({
+      kind: 'PERMANENT_ERROR',
+      errorCode: 'LINKEDIN_NOT_CONNECTED',
+      httpStatus: 0,
+    });
+    if (outcome.kind === 'PERMANENT_ERROR') {
+      expect(outcome.message).toContain('Connect your LinkedIn account');
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it("never borrows a deployment token or author for someone else's post", async () => {
+    // The deployment may still carry LINKEDIN_ACCESS_TOKEN / LINKEDIN_AUTHOR_URN
+    // for an older setup. Neither may be used: a borrowed token posts as its owner.
+    const outcome = await publisher().publish({ content: 'hello', idempotencyKey: 'k-0' });
+    expect(outcome.kind).toBe('PERMANENT_ERROR');
     expect(calls).toHaveLength(0);
   });
 
@@ -144,7 +170,10 @@ describe('LinkedInPublisher', () => {
       if (req.url === '/v2/userinfo') return json(res, 200, { sub: 'member-9' });
       return json(res, 201, {}, { 'x-restli-id': 'urn:li:share:7002' });
     };
-    const outcome = await publisher({ LINKEDIN_AUTHOR_URN: undefined }).publish(request());
+    const outcome = await publisher().publish({
+      ...request(),
+      target: target({ authorUrn: undefined }),
+    });
     expect(outcome).toEqual({
       kind: 'PUBLISHED',
       remoteId: 'urn:li:share:7002',
@@ -160,14 +189,20 @@ describe('LinkedInPublisher', () => {
       if (req.url === '/v2/me') return json(res, 200, { id: 'member-8' });
       return json(res, 201, {}, { 'x-restli-id': 'urn:li:share:7003' });
     };
-    const outcome = await publisher({ LINKEDIN_AUTHOR_URN: undefined }).publish(request());
+    const outcome = await publisher().publish({
+      ...request(),
+      target: target({ authorUrn: undefined }),
+    });
     expect(outcome.kind).toBe('PUBLISHED');
     expect(calls[2].body).toMatchObject({ author: 'urn:li:person:member-8' });
   });
 
   it('fails permanently when the member cannot be resolved', async () => {
     reply = (_req, res) => json(res, 403, { message: 'Not enough permissions' });
-    const outcome = await publisher({ LINKEDIN_AUTHOR_URN: undefined }).publish(request());
+    const outcome = await publisher().publish({
+      ...request(),
+      target: target({ authorUrn: undefined }),
+    });
     expect(outcome).toMatchObject({ kind: 'PERMANENT_ERROR', errorCode: 'AUTHOR_UNKNOWN' });
     expect(calls.map((c) => c.url)).toEqual(['/v2/userinfo', '/v2/me']);
   });
@@ -249,5 +284,147 @@ describe('LinkedInPublisher', () => {
       expect(outcome.message).not.toContain(TOKEN);
       expect(outcome.message).toContain('[redacted]');
     }
+  });
+
+  describe('attached files (Images and Videos APIs)', () => {
+    const ASSET = 'urn:li:digitalmediaAsset:C4D22AQH8xyz';
+    const mediaReply = (status = 201, uploadStatus = 201) => {
+      reply = (req, res) => {
+        if (req.url?.startsWith('/v2/assets?action=registerUpload')) {
+          return json(res, status, {
+            value: {
+              asset: ASSET,
+              uploadMechanism: {
+                'com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest': {
+                  uploadUrl: `${baseUrl}/upload/asset-1`,
+                },
+              },
+            },
+          });
+        }
+        if (req.url === '/photo.png') {
+          res.writeHead(200, { 'content-type': 'image/png' });
+          return res.end(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+        }
+        if (req.url === '/upload/asset-1') {
+          return json(res, uploadStatus, {});
+        }
+        return json(res, 201, {}, { 'x-restli-id': 'urn:li:share:7100' });
+      };
+    };
+
+    const image = () => ({
+      kind: 'IMAGE' as const,
+      url: `${baseUrl}/photo.png`,
+      contentType: 'image/png',
+      filename: 'launch-cover.png',
+    });
+
+    it('registers, uploads and attaches an image before publishing', async () => {
+      mediaReply();
+      const outcome = await publisher().publish({ ...request(), media: [image()] });
+      expect(outcome).toEqual({
+        kind: 'PUBLISHED',
+        remoteId: 'urn:li:share:7100',
+        httpStatus: 201,
+      });
+      expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+        'POST /v2/assets?action=registerUpload',
+        'GET /photo.png',
+        'PUT /upload/asset-1',
+        'POST /v2/ugcPosts',
+      ]);
+      expect(calls[0].body).toEqual({
+        registerUploadRequest: {
+          recipes: ['urn:li:digitalmediaRecipe:feedshare-image'],
+          owner: AUTHOR,
+          serviceRelationships: [
+            { relationshipType: 'OWNER', identifier: 'urn:li:userGeneratedContent' },
+          ],
+        },
+      });
+      expect(calls[2].headers.authorization).toBe(`Bearer ${TOKEN}`);
+      expect(calls[2].headers['content-type']).toBe('image/png');
+      expect(calls[3].body).toMatchObject({
+        specificContent: {
+          'com.linkedin.ugc.ShareContent': {
+            shareMediaCategory: 'IMAGE',
+            media: [{ status: 'READY', media: ASSET, title: { text: 'launch-cover' } }],
+          },
+        },
+      });
+    });
+
+    it('uses the video recipe for a video', async () => {
+      mediaReply();
+      const outcome = await publisher().publish({
+        ...request(),
+        media: [{ ...image(), kind: 'VIDEO', contentType: 'video/mp4', filename: 'clip.mp4' }],
+      });
+      expect(outcome.kind).toBe('PUBLISHED');
+      expect(calls[0].body).toMatchObject({
+        registerUploadRequest: { recipes: ['urn:li:digitalmediaRecipe:feedshare-video'] },
+      });
+      expect(calls[3].body).toMatchObject({
+        specificContent: {
+          'com.linkedin.ugc.ShareContent': { shareMediaCategory: 'VIDEO' },
+        },
+      });
+    });
+
+    it('publishes only the first file, because ugcPosts carries one asset', async () => {
+      mediaReply();
+      const outcome = await publisher().publish({
+        ...request(),
+        media: [image(), { ...image(), filename: 'second.png' }],
+      });
+      expect(outcome.kind).toBe('PUBLISHED');
+      const post = calls.find((c) => c.url === '/v2/ugcPosts');
+      const content = (
+        post?.body as {
+          specificContent: { 'com.linkedin.ugc.ShareContent': { media: unknown[] } };
+        }
+      ).specificContent['com.linkedin.ugc.ShareContent'];
+      expect(content.media).toHaveLength(1);
+    });
+
+    it('fails permanently when LinkedIn refuses the upload registration', async () => {
+      mediaReply(403);
+      const outcome = await publisher().publish({ ...request(), media: [image()] });
+      expect(outcome).toMatchObject({
+        kind: 'PERMANENT_ERROR',
+        errorCode: 'LINKEDIN_ASSET_403',
+      });
+      expect(calls.some((c) => c.url === '/v2/ugcPosts')).toBe(false);
+    });
+
+    it('retries a failed binary upload without publishing anything', async () => {
+      mediaReply(200, 500);
+      const outcome = await publisher().publish({ ...request(), media: [image()] });
+      expect(outcome).toMatchObject({ kind: 'TRANSIENT_ERROR', httpStatus: 500 });
+      expect(calls.some((c) => c.url === '/v2/ugcPosts')).toBe(false);
+    });
+
+    it('retries when the attached file cannot be read', async () => {
+      reply = (req, res) => {
+        if (req.url?.startsWith('/v2/assets?action=registerUpload')) {
+          return json(res, 200, {
+            value: {
+              asset: ASSET,
+              uploadMechanism: {
+                'com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest': {
+                  uploadUrl: `${baseUrl}/upload/asset-1`,
+                },
+              },
+            },
+          });
+        }
+        if (req.url === '/photo.png') return json(res, 404, { message: 'gone' });
+        return json(res, 201, {}, { 'x-restli-id': 'urn:li:share:7101' });
+      };
+      const outcome = await publisher().publish({ ...request(), media: [image()] });
+      expect(outcome).toMatchObject({ kind: 'TRANSIENT_ERROR' });
+      expect(calls.some((c) => c.url === '/v2/ugcPosts')).toBe(false);
+    });
   });
 });
