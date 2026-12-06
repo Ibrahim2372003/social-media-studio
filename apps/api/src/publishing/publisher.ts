@@ -23,6 +23,13 @@ export type PublishTarget =
       accessToken: string;
       /** `urn:li:person:<id>`; absent when the app cannot resolve the member. */
       authorUrn?: string;
+    }
+  | {
+      platform: 'FACEBOOK';
+      /** The Page the user picked, posted as the Page. */
+      pageId: string;
+      /** Page access token from `/me/accounts`; a secret. */
+      pageAccessToken: string;
     };
 
 export interface PublishRequest {
