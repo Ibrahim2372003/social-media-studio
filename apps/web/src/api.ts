@@ -411,6 +411,8 @@ export const api = {
   listPlatformAccounts: () => request<PlatformAccountView[]>('/platform-accounts'),
   connectTelegramAccount: (body: { botToken: string; chatId: string }) =>
     request<PlatformAccountView>('/platform-accounts/telegram', { method: 'POST', body }),
+  /** The LinkedIn consent URL to open; the API signs the flow's state. */
+  linkedinAuthorizeUrl: () => request<{ url: string }>('/platform-accounts/linkedin/authorize'),
   disconnectPlatformAccount: (platform: Platform) =>
     request<void>(`/platform-accounts/${platform.toLowerCase()}`, { method: 'DELETE' }),
 };
