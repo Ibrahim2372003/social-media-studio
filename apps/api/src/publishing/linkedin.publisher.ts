@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Platform } from '@prisma/client';
-import { PublishOutcome, PublishRequest, SocialPublisher } from './publisher.js';
+import { PublishMedia, PublishOutcome, PublishRequest, SocialPublisher } from './publisher.js';
 
 export const LINKEDIN_DEFAULT_API_URL = 'https://api.linkedin.com';
 /** Member posts accept up to 3000 characters (mirrors PLATFORM_CHAR_LIMITS). */
@@ -12,22 +12,37 @@ type LinkedInVisibility = 'PUBLIC' | 'CONNECTIONS';
 /** Error codes that prove the request never reached LinkedIn. */
 const NOT_SENT_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']);
 
+type ShareMediaCategory = 'NONE' | 'IMAGE' | 'VIDEO';
+
+interface UgcShareContent {
+  shareCommentary: { text: string };
+  shareMediaCategory: ShareMediaCategory;
+  media?: { status: 'READY'; media: string; title?: { text: string } }[];
+}
+
 interface UgcPostBody {
   author: string;
   lifecycleState: 'PUBLISHED';
-  specificContent: {
-    'com.linkedin.ugc.ShareContent': {
-      shareCommentary: { text: string };
-      shareMediaCategory: 'NONE';
-    };
-  };
+  specificContent: { 'com.linkedin.ugc.ShareContent': UgcShareContent };
   visibility: { 'com.linkedin.ugc.MemberNetworkVisibility': LinkedInVisibility };
+}
+
+/** What a successful register-and-upload leaves behind. */
+interface LinkedInAsset {
+  urn: string;
+  kind: 'IMAGE' | 'VIDEO';
 }
 
 /**
  * SocialPublisher for the LinkedIn Share API (`POST /v2/ugcPosts`), the free
- * "Share on LinkedIn" product. It publishes a text-only member post with the
- * access token of one LinkedIn member.
+ * "Share on LinkedIn" product. It publishes a member post with the access
+ * token of one LinkedIn member, with one image or one video when the post
+ * carries a file (the Images and Videos APIs: register, upload, attach).
+ *
+ * There is no shared LinkedIn identity. A delivery whose owner has not
+ * connected their own account fails closed with LINKEDIN_NOT_CONNECTED instead
+ * of borrowing a deployment-wide token: a borrowed token posts as whoever owns
+ * it, which is a silent identity switch.
  *
  * LinkedIn has no idempotency key and a created share cannot be looked up by
  * a client supplied key, so the engine's "resend with the same key" cannot
@@ -49,15 +64,11 @@ interface UgcPostBody {
 @Injectable()
 export class LinkedInPublisher implements SocialPublisher {
   readonly platform: Platform = 'LINKEDIN';
-  private readonly token: string | undefined;
-  private readonly authorUrn: string | undefined;
   private readonly baseUrl: string;
   private readonly visibility: LinkedInVisibility;
   private readonly timeoutMs: number;
 
   constructor(config: ConfigService) {
-    this.token = config.get<string>('LINKEDIN_ACCESS_TOKEN') || undefined;
-    this.authorUrn = config.get<string>('LINKEDIN_AUTHOR_URN') || undefined;
     this.baseUrl = (
       config.get<string>('LINKEDIN_API_BASE_URL') ?? LINKEDIN_DEFAULT_API_URL
     ).replace(/\/$/, '');
@@ -66,23 +77,24 @@ export class LinkedInPublisher implements SocialPublisher {
     this.timeoutMs = config.get<number>('PUBLISH_TIMEOUT_MS') ?? 5000;
   }
 
+  /** LinkedIn publishes only with a member's own token, so it is always ready. */
   get configured(): boolean {
-    return Boolean(this.token);
+    return true;
   }
 
   async publish(request: PublishRequest): Promise<PublishOutcome> {
-    // A user's own member token wins over the deployment token (docs/linkedin.md).
-    const own = request.target?.platform === 'LINKEDIN' ? request.target : undefined;
-    const token = own?.accessToken ?? this.token;
-    if (!token) {
+    // Only the owner's own connected account publishes. No shared identity.
+    const target = request.target?.platform === 'LINKEDIN' ? request.target : undefined;
+    if (!target) {
       return {
         kind: 'PERMANENT_ERROR',
         message:
-          'LinkedIn is not configured: connect an account, or set LINKEDIN_ACCESS_TOKEN (see docs/linkedin.md).',
+          'LinkedIn posts go out from the account you connected. Connect your LinkedIn account on the Connections page; this deployment does not publish through a shared LinkedIn identity.',
         httpStatus: 0,
-        errorCode: 'NOT_CONFIGURED',
+        errorCode: 'LINKEDIN_NOT_CONNECTED',
       };
     }
+    const token = target.accessToken;
     const text = request.content;
     if (text.trim().length === 0) {
       return {
@@ -101,20 +113,40 @@ export class LinkedInPublisher implements SocialPublisher {
       };
     }
 
-    const author = own?.authorUrn ?? (await this.resolveAuthorUrn(token));
+    const author = target.authorUrn ?? (await this.resolveAuthorUrn(token));
     if (typeof author !== 'string') {
       return author;
     }
 
+    // One asset per post: ugcPosts carries a single media item, so the first
+    // file wins and the rest stay on the post in the Studio.
+    const file = request.media?.[0];
+    let asset: LinkedInAsset | null = null;
+    if (file) {
+      const uploaded = await this.uploadMedia(token, author, file);
+      if (!('urn' in uploaded)) return uploaded;
+      asset = uploaded;
+    }
+
+    const shareContent: UgcShareContent = {
+      shareCommentary: { text },
+      shareMediaCategory: asset ? asset.kind : 'NONE',
+      ...(asset
+        ? {
+            media: [
+              {
+                status: 'READY' as const,
+                media: asset.urn,
+                ...(file?.filename ? { title: { text: trimTitle(file.filename) } } : {}),
+              },
+            ],
+          }
+        : {}),
+    };
     const body: UgcPostBody = {
       author,
       lifecycleState: 'PUBLISHED',
-      specificContent: {
-        'com.linkedin.ugc.ShareContent': {
-          shareCommentary: { text },
-          shareMediaCategory: 'NONE',
-        },
-      },
+      specificContent: { 'com.linkedin.ugc.ShareContent': shareContent },
       visibility: { 'com.linkedin.ugc.MemberNetworkVisibility': this.visibility },
     };
 
@@ -176,13 +208,146 @@ export class LinkedInPublisher implements SocialPublisher {
   }
 
   /**
-   * The author is the configured URN when present, otherwise the token's own
-   * member: `/v2/userinfo` (OpenID Connect) first, then `/v2/me` for tokens
-   * that only carry the classic `r_liteprofile` permission.
+   * The Images and Videos APIs in three steps: register an upload, send the
+   * bytes to the URL LinkedIn hands back, then attach the returned asset URN
+   * to the post. Nothing is published until the third step, so a failure here
+   * can never leave a half-published post: 4xx is permanent, 5xx and network
+   * errors are transient and safe to retry.
+   */
+  private async uploadMedia(
+    token: string,
+    author: string,
+    file: PublishMedia,
+  ): Promise<LinkedInAsset | PublishOutcome> {
+    const kind = file.kind === 'VIDEO' ? 'VIDEO' : 'IMAGE';
+    const recipe =
+      kind === 'VIDEO'
+        ? 'urn:li:digitalmediaRecipe:feedshare-video'
+        : 'urn:li:digitalmediaRecipe:feedshare-image';
+
+    let registered: Response;
+    try {
+      registered = await fetch(`${this.baseUrl}/v2/assets?action=registerUpload`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+          'x-restli-protocol-version': '2.0.0',
+        },
+        body: JSON.stringify({
+          registerUploadRequest: {
+            recipes: [recipe],
+            owner: author,
+            serviceRelationships: [
+              { relationshipType: 'OWNER', identifier: 'urn:li:userGeneratedContent' },
+            ],
+          },
+        }),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+    } catch (error) {
+      return this.networkOutcome(error, token);
+    }
+    if (!registered.ok) {
+      return this.assetFailure(registered, token, 'register the upload');
+    }
+    const registration = (await registered.json().catch(() => null)) as {
+      value?: {
+        asset?: unknown;
+        uploadMechanism?: Record<string, { uploadUrl?: unknown }>;
+      };
+    } | null;
+    const assetUrn = registration?.value?.asset;
+    const uploadUrl =
+      registration?.value?.uploadMechanism?.[
+        'com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest'
+      ]?.uploadUrl;
+    if (typeof assetUrn !== 'string' || typeof uploadUrl !== 'string') {
+      return {
+        kind: 'TRANSIENT_ERROR',
+        message: 'LinkedIn answered the upload registration without an asset or upload URL.',
+        httpStatus: registered.status,
+      };
+    }
+
+    let bytes: ArrayBuffer;
+    try {
+      const source = await fetch(file.url, { signal: AbortSignal.timeout(this.timeoutMs) });
+      if (!source.ok) {
+        return {
+          kind: 'TRANSIENT_ERROR',
+          message: `Could not read the attached file (HTTP ${source.status}); nothing was sent.`,
+          httpStatus: null,
+        };
+      }
+      bytes = await source.arrayBuffer();
+    } catch (error) {
+      const detail = redact(error instanceof Error ? error.message : String(error), token);
+      return {
+        kind: 'TRANSIENT_ERROR',
+        message: `Could not read the attached file (${detail}); nothing was sent.`,
+        httpStatus: null,
+      };
+    }
+
+    let uploaded: Response;
+    try {
+      uploaded = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': file.contentType ?? (kind === 'VIDEO' ? 'video/mp4' : 'image/jpeg'),
+        },
+        body: bytes,
+        signal: AbortSignal.timeout(Math.max(this.timeoutMs, 30_000)),
+      });
+    } catch (error) {
+      return this.networkOutcome(error, token);
+    }
+    if (!uploaded.ok) {
+      return this.assetFailure(uploaded, token, 'upload the file');
+    }
+    return { urn: assetUrn, kind };
+  }
+
+  /** A failed registration or binary upload: nothing was published either way. */
+  private async assetFailure(
+    response: Response,
+    token: string,
+    action: string,
+  ): Promise<PublishOutcome> {
+    const detail = await this.errorDetail(response, token);
+    const status = response.status;
+    if (status === 429) {
+      return {
+        kind: 'RATE_LIMITED',
+        message: detail,
+        httpStatus: 429,
+        retryAfterSeconds: parseHeaderSeconds(response.headers.get('retry-after')),
+      };
+    }
+    if (status >= 500) {
+      return {
+        kind: 'TRANSIENT_ERROR',
+        message: `LinkedIn could not ${action} (${status}): ${detail}. Nothing was published.`,
+        httpStatus: status,
+      };
+    }
+    return {
+      kind: 'PERMANENT_ERROR',
+      message: `LinkedIn refused to ${action} (${status}): ${detail}`,
+      httpStatus: status,
+      errorCode: `LINKEDIN_ASSET_${status}`,
+    };
+  }
+
+  /**
+   * The author is the member the token belongs to: `/v2/userinfo` (OpenID
+   * Connect) first, then `/v2/me` for tokens that only carry the classic
+   * `r_liteprofile` permission. It is never taken from deployment config, so a
+   * post can only ever be authored by the account that connected.
    */
   private async resolveAuthorUrn(token: string): Promise<string | PublishOutcome> {
-    if (this.authorUrn) return this.authorUrn;
-
     for (const path of ['/v2/userinfo', '/v2/me'] as const) {
       let response: Response;
       try {
@@ -260,6 +425,12 @@ export class LinkedInPublisher implements SocialPublisher {
         : (response.statusText ?? 'Unknown LinkedIn error');
     return redact(raw, token);
   }
+}
+
+/** LinkedIn shows the asset title; the stored filename is the honest one. */
+function trimTitle(filename: string): string {
+  const base = filename.replace(/\.[^.]+$/, '').trim();
+  return (base || filename).slice(0, 200);
 }
 
 function redact(value: string, token: string): string {

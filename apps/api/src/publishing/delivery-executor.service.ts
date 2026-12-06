@@ -7,6 +7,7 @@ import { decideNextState, sharedQuotaExceeded } from './delivery-rules.js';
 import { DeliveryView, deliveryView } from './dto.js';
 import {
   PublisherRegistry,
+  PublishMedia,
   PublishOutcome,
   SOCIAL_PUBLISHERS,
   type PublishTarget,
@@ -14,11 +15,23 @@ import {
 
 const withAttemptCount = { _count: { select: { attempts: true } } } as const;
 
+/** The post's files in the shape every adapter takes. */
+function publishMedia(
+  media: readonly { kind: string; url: string; contentType: string; filename: string }[],
+): PublishMedia[] {
+  return media.map((item) => ({
+    kind: item.kind === 'VIDEO' ? 'VIDEO' : 'IMAGE',
+    url: item.url,
+    contentType: item.contentType,
+    filename: item.filename,
+  }));
+}
+
 /**
  * Platforms that post through a shared project account when the user has not
  * connected their own. Those are the ones the per-user daily cap protects.
  */
-const SHARED_DESTINATION_PLATFORMS: Platform[] = ['TELEGRAM', 'LINKEDIN', 'FACEBOOK'];
+const SHARED_DESTINATION_PLATFORMS: Platform[] = ['TELEGRAM', 'FACEBOOK'];
 
 /**
  * Runs publication attempts. Shared by the API (immediate publish, manual
@@ -104,7 +117,11 @@ export class DeliveryExecutor {
   async runClaimed(deliveryId: string, attemptNumber: number): Promise<DeliveryView> {
     const delivery = await this.prisma.delivery.findUniqueOrThrow({
       where: { id: deliveryId },
-      include: { postVersion: true, user: { select: { email: true } } },
+      include: {
+        postVersion: true,
+        post: { include: { media: { orderBy: { createdAt: 'asc' } } } },
+        user: { select: { email: true } },
+      },
     });
 
     const target = await this.resolveTarget(delivery.platform, delivery.userId);
@@ -133,6 +150,7 @@ export class DeliveryExecutor {
         outcome = await publisher.publish({
           content,
           idempotencyKey: delivery.idempotencyKey,
+          ...(delivery.post.media.length > 0 ? { media: publishMedia(delivery.post.media) } : {}),
           ...(target ? { target } : {}),
         });
         publishedOnShared = usesSharedAccount && outcome.kind === 'PUBLISHED';

@@ -45,13 +45,15 @@ function Shell() {
           <a href="#/posts" className="font-semibold">
             Social Media Studio
           </a>
-          <nav aria-label="Main" className="flex gap-1 text-sm">
+          {/* Seven links plus the account block: on a phone they wrap onto
+              their own rows instead of pushing the page sideways. */}
+          <nav aria-label="Main" className="flex w-full flex-wrap gap-1 text-sm sm:w-auto">
             {NAV.map((item) => (
               <a
                 key={item.name}
                 href={item.href}
                 aria-current={active === item.name ? 'page' : undefined}
-                className={`rounded-lg px-3 py-1.5 ${
+                className={`whitespace-nowrap rounded-lg px-3 py-1.5 ${
                   active === item.name
                     ? 'bg-indigo-50 font-medium text-indigo-700'
                     : 'text-slate-600 hover:bg-slate-100'

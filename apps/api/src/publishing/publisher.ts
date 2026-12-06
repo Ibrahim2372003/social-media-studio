@@ -32,9 +32,25 @@ export type PublishTarget =
       pageAccessToken: string;
     };
 
+/** One file that travels with the post, already uploaded to the media store. */
+export interface PublishMedia {
+  /** IMAGE or VIDEO; adapters that cannot carry a kind reject the delivery. */
+  kind: 'IMAGE' | 'VIDEO';
+  /** Public URL the adapter downloads the bytes from. */
+  url: string;
+  contentType?: string;
+  filename?: string;
+}
+
 export interface PublishRequest {
   /** Full text of the pinned post version. */
   content: string;
+  /**
+   * Files attached to the post, in upload order. Adapters that support one
+   * asset publish the first and say so in their docs; adapters that support
+   * none reject the delivery instead of dropping the files silently.
+   */
+  media?: readonly PublishMedia[];
   /**
    * Stable key for one delivery. Retries and reconciliation resend the same
    * key, so the platform can deduplicate and a retry never creates a second

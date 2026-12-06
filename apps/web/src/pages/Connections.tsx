@@ -21,7 +21,7 @@ const PLATFORMS: PlatformCard[] = [
   {
     platform: 'LINKEDIN',
     name: 'LinkedIn',
-    note: 'Sign in once and your posts go to your own profile.',
+    note: 'Sign in once and your posts go to your own profile. LinkedIn posts only go out from an account you connected yourself.',
     connectable: true,
   },
   { platform: 'X', name: 'X', note: 'Not connected yet.', connectable: false },
@@ -103,7 +103,8 @@ export function Connections() {
         <p className="mt-1 text-sm text-slate-600">
           Connect your own account for a platform and your posts go out as you. Without one, they
           use the studio&apos;s shared account: up to 5 posts a day, with a short line saying they
-          came from the demo.
+          came from the demo. LinkedIn is the exception: its posts only go out from an account you
+          connected yourself.
         </p>
       </div>
       {result ? (
@@ -180,7 +181,9 @@ function PlatformPanel({
             ? 'Connected'
             : needsReconnect
               ? 'Reconnect'
-              : 'Shared account'}
+              : card.platform === 'LINKEDIN'
+                ? 'Needs connection'
+                : 'Shared account'}
         </span>
       </header>
 
