@@ -9,9 +9,11 @@ adapters. The engine, worker and state machine are unchanged.
 
 The Share API is free, needs no app review, and a member can post to their
 own profile minutes after creating a developer app. A token belongs to one
-LinkedIn member, so either each user connects their own account through the
-OAuth flow below, or the deployment publishes as the single member named by
-`LINKEDIN_ACCESS_TOKEN`.
+LinkedIn member, so each user connects their own account through the OAuth
+flow below. There is no shared LinkedIn identity: a delivery whose owner has
+not connected an account fails with `LINKEDIN_NOT_CONNECTED` instead of
+posting as whoever owns a deployment-wide token. Borrowing that token would
+publish under someone else's name, which is never what the user asked for.
 
 ## Setup
 
@@ -41,10 +43,6 @@ LINKEDIN_REDIRECT_URI=https://<api host>/platform-accounts/linkedin/callback
 WEB_APP_URL=https://hima-social-studio.pages.dev
 # Optional, defaults to w_member_social:
 LINKEDIN_OAUTH_SCOPES=w_member_social
-# Optional single-token fallback for a demo deployment:
-LINKEDIN_ACCESS_TOKEN=<token>
-# Optional when the OpenID product is added:
-LINKEDIN_AUTHOR_URN=urn:li:person:<member id>
 # Optional, defaults to PUBLIC:
 LINKEDIN_VISIBILITY=CONNECTIONS
 ```
@@ -55,9 +53,10 @@ adapter never logs a token and removes it from every error message it stores.
 
 Then add `LINKEDIN` to a post's `targetPlatforms`.
 
-Without a connected account or a deployment token, a LinkedIn delivery fails
-with the permanent error `NOT_CONFIGURED`. It is never silently sent to the
-mock.
+Without a connected account, a LinkedIn delivery fails with the permanent
+error `LINKEDIN_NOT_CONNECTED` and a message that points at the Connections
+page. It is never silently sent to the mock, and never sent as another
+member.
 
 ## Connecting each user's own account
 
@@ -81,10 +80,10 @@ Connections page. The app never sees a password: LinkedIn hosts the sign-in.
    or `?linkedin=error&reason=…` with a readable reason. The page shows the
    outcome, clears it from the address bar, and reloads the list.
 
-`DeliveryExecutor` prefers the user's own token over `LINKEDIN_ACCESS_TOKEN`,
-the same way it prefers a user's Telegram bot over the shared one. A user
-without a connection still publishes through the shared token, under the
-daily cap and with the shared footer.
+`DeliveryExecutor` passes the connected account's token and member URN to the
+adapter, and the adapter resolves the author from that token alone. The
+deployment's own environment cannot name an author, so a post can only ever
+be published by the account that connected it.
 
 ## Token lifetime and renewal
 
@@ -96,12 +95,8 @@ program is not available to every app, so many connections have none.
   the new one. A refresh that fails while the old token still works leaves the
   connection alone.
 - A token that is expired with no way to renew marks the row `EXPIRED`. The
-  Connections page then shows **Reconnect** and the delivery falls back to the
-  shared account, or fails with `NOT_CONFIGURED` when there is none.
-- A deployment that still uses a single `LINKEDIN_ACCESS_TOKEN` renews it by
-  hand: generate a new one in the developer portal's OAuth 2.0 tools, update
-  the environment, restart the API and worker, and retry the failed deliveries
-  from the dashboard.
+  Connections page then shows **Reconnect**, and the delivery fails with
+  `LINKEDIN_NOT_CONNECTED` until the user reconnects.
 
 ## Behavior
 
@@ -115,8 +110,9 @@ program is not available to every app, so many connections have none.
 | 5xx, timeout, unclear network error              | `AMBIGUOUS`       | `RECONCILIATION_REQUIRED` |
 | Connection refused or DNS failure                | `TRANSIENT_ERROR` | `RETRY_WAITING`           |
 
-- Posts are text-only (`shareMediaCategory: NONE`), so the content is never
-  interpreted as markup.
+- A post with no file goes out as `shareMediaCategory: NONE`, so the text is
+  never interpreted as markup. A post with a file attaches it first (see
+  **Images and videos** below).
 - The character limit is 3000. The post rules check it when a post becomes
   READY, and the adapter checks it again before calling LinkedIn.
 - `Delivery.remoteId` stores the share URN from `X-RestLi-Id`, which is
@@ -130,10 +126,11 @@ program is not available to every app, so many connections have none.
   there, do not reconcile; if it is missing,
   `POST /deliveries/:id/reconcile` sends it, and this is the one case where
   the endpoint can create a duplicate for LinkedIn.
-- Text only. Images, article cards, mentions and article posts are not
-  implemented (the API supports them; add them when needed).
-- One member per delivery: the connected account's token, or
-  `LINKEDIN_ACCESS_TOKEN` when the user connected nothing.
+- One asset per post: `ugcPosts` carries a single media item, so a post with
+  several files publishes the first one and leaves the rest in the Studio.
+  Article cards, mentions and multi-image carousels are not implemented.
+- One member per delivery, and it is always the connected account's own token.
+  A post can only be authored by the account that connected it.
 - Member tokens expire after about 60 days; a connection renews itself when
   LinkedIn issued a refresh token, and asks the user to reconnect otherwise.
 - Member posts only. Posting to an organization Page needs the
@@ -146,6 +143,30 @@ The automated tests run the adapter over real HTTP against a local stub of
 (`apps/api/src/publishing/linkedin.publisher.spec.ts`). The connect flow has
 its own tests for the signed state and the OAuth calls
 (`apps/api/src/credentials/linkedin-oauth.spec.ts`). They need no token and
-never contact LinkedIn. To try it for real, connect an account on the
-Connections page, or set `LINKEDIN_ACCESS_TOKEN`, and publish a short post to
-`LINKEDIN`.
+never contact LinkedIn; the media tests also stub `/v2/assets?action=registerUpload`
+and the binary upload URL. To try it for real, connect an account on the
+Connections page and publish a short post to `LINKEDIN`, with or without a
+file attached.
+
+## Images and videos
+
+The adapter uses the Images and Videos APIs, in the same three steps LinkedIn
+documents:
+
+1. `POST /v2/assets?action=registerUpload` with the recipe
+   `urn:li:digitalmediaRecipe:feedshare-image` or `…:feedshare-video`, the
+   member URN as `owner`, and the `OWNER` service relationship. LinkedIn
+   answers with an `asset` URN and an `uploadUrl`.
+2. The adapter downloads the file from the media store and `PUT`s the bytes to
+   that `uploadUrl` with the member token.
+3. The share carries `shareMediaCategory: IMAGE` or `VIDEO` and
+   `media: [{ status: 'READY', media: <asset urn>, title }]`.
+
+Nothing is published until step 3, so a failure in steps 1 or 2 can never
+leave a half-published post: a 4xx is permanent (`LINKEDIN_ASSET_<status>`), a
+5xx or network error is transient and retried. A file the store cannot hand
+back is also transient, and nothing is sent.
+
+The title LinkedIn shows is the stored filename without its extension, cut to
+200 characters. The content type sent with the bytes is the one recorded when
+the file was uploaded.
