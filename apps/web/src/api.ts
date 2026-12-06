@@ -413,6 +413,18 @@ export const api = {
     request<PlatformAccountView>('/platform-accounts/telegram', { method: 'POST', body }),
   /** The LinkedIn consent URL to open; the API signs the flow's state. */
   linkedinAuthorizeUrl: () => request<{ url: string }>('/platform-accounts/linkedin/authorize'),
+  /** The Facebook consent URL to open; the API signs the flow's state. */
+  facebookAuthorizeUrl: () => request<{ url: string }>('/platform-accounts/facebook/authorize'),
+  /** The Pages this Facebook account may publish as, and the selected one. */
+  facebookPages: () =>
+    request<{ pages: { id: string; name: string }[]; selectedPageId: string | null }>(
+      '/platform-accounts/facebook/pages',
+    ),
+  selectFacebookPage: (pageId: string) =>
+    request<PlatformAccountView>('/platform-accounts/facebook/page', {
+      method: 'POST',
+      body: { pageId },
+    }),
   disconnectPlatformAccount: (platform: Platform) =>
     request<void>(`/platform-accounts/${platform.toLowerCase()}`, { method: 'DELETE' }),
 };
