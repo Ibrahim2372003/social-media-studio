@@ -88,6 +88,11 @@ function Shell() {
           <Posts />
         )}
       </main>
+      <footer className="mx-auto max-w-6xl px-4 pb-10 text-sm text-slate-500">
+        <a className="hover:text-slate-700 hover:underline" href="/privacy">
+          Privacy
+        </a>
+      </footer>
       <OnboardingTour />
     </div>
   );
