@@ -25,7 +25,12 @@ const PLATFORMS: PlatformCard[] = [
     connectable: true,
   },
   { platform: 'X', name: 'X', note: 'Not connected yet.', connectable: false },
-  { platform: 'FACEBOOK', name: 'Facebook', note: 'Not connected yet.', connectable: false },
+  {
+    platform: 'FACEBOOK',
+    name: 'Facebook',
+    note: 'Sign in once and pick the Page your posts go out as.',
+    connectable: true,
+  },
   { platform: 'INSTAGRAM', name: 'Instagram', note: 'Not connected yet.', connectable: false },
 ];
 
@@ -36,21 +41,35 @@ interface ConnectResult {
 }
 
 /**
- * Reads the outcome the API put in the hash after the LinkedIn redirect:
- * `#/connections?linkedin=connected` or `?linkedin=error&reason=…`.
+ * Reads the outcome the API put in the hash after a connect redirect:
+ * `#/connections?linkedin=connected`, `?facebook=choose`, or
+ * `?<platform>=error&reason=…`.
  */
 function readConnectResult(): ConnectResult | null {
   const query = window.location.hash.split('?')[1];
   if (!query) return null;
   const params = new URLSearchParams(query);
-  const outcome = params.get('linkedin');
+  const linkedin = params.get('linkedin');
+  const facebook = params.get('facebook');
+  const outcome = linkedin ?? facebook;
+  const platform = linkedin ? 'LinkedIn' : facebook ? 'Facebook' : null;
+  if (!platform || !outcome) return null;
   if (outcome === 'connected') {
-    return { ok: true, message: 'LinkedIn connected. Your posts now go out as you.' };
+    return {
+      ok: true,
+      message:
+        platform === 'LinkedIn'
+          ? 'LinkedIn connected. Your posts now go out as you.'
+          : 'Facebook connected. Your posts go out as your Page.',
+    };
+  }
+  if (outcome === 'choose') {
+    return { ok: true, message: 'Facebook connected. Pick the Page to publish as below.' };
   }
   if (outcome === 'error') {
     return {
       ok: false,
-      message: `LinkedIn was not connected: ${params.get('reason') ?? 'unknown reason'}`,
+      message: `${platform} was not connected: ${params.get('reason') ?? 'unknown reason'}`,
     };
   }
   return null;
@@ -174,17 +193,29 @@ function PlatformPanel({
           ) : null}
           <p>
             <span className="font-medium">{account.label ?? 'Account'}</span>
-            {card.platform !== 'LINKEDIN' && account.targetLabel ? (
+            {card.platform === 'TELEGRAM' && account.targetLabel ? (
               <span className="text-slate-600"> in {account.targetLabel}</span>
             ) : null}
           </p>
           {card.platform === 'LINKEDIN' ? (
             <p className="text-slate-500">Posts go to your LinkedIn profile as you.</p>
+          ) : card.platform === 'FACEBOOK' ? (
+            <p className="text-slate-500">
+              {account.targetLabel
+                ? `Publishes as the Page “${account.targetLabel}”.`
+                : 'No Page picked yet.'}
+            </p>
           ) : (
             <p className="text-slate-500">Posts to {account.targetId ?? 'the connected chat'}.</p>
           )}
           {card.platform === 'LINKEDIN' && needsReconnect ? (
             <LinkedInConnect label="Reconnect LinkedIn" />
+          ) : null}
+          {card.platform === 'FACEBOOK' && needsReconnect ? (
+            <FacebookConnect label="Reconnect Facebook" />
+          ) : null}
+          {card.platform === 'FACEBOOK' && !needsReconnect ? (
+            <FacebookPagePicker onChanged={onChanged} />
           ) : null}
           {disconnect.isError ? <ErrorBox error={disconnect.error} /> : null}
           <button
@@ -199,6 +230,8 @@ function PlatformPanel({
       ) : card.connectable ? (
         card.platform === 'LINKEDIN' ? (
           <LinkedInConnect label="Connect LinkedIn" />
+        ) : card.platform === 'FACEBOOK' ? (
+          <FacebookConnect label="Connect Facebook" />
         ) : (
           <TelegramForm onConnected={onChanged} />
         )
@@ -307,5 +340,96 @@ function TelegramForm({ onConnected }: { onConnected: () => void }) {
         The token is checked with Telegram, stored encrypted, and never shown again.
       </p>
     </form>
+  );
+}
+
+/**
+ * Starts Facebook's own sign-in dialog. The API mints a consent URL with a
+ * signed state; the callback brings the browser back here with the Pages the
+ * account administers already read.
+ */
+function FacebookConnect({ label }: { label: string }) {
+  const begin = useMutation({
+    mutationFn: api.facebookAuthorizeUrl,
+    onSuccess: ({ url }) => {
+      window.location.assign(url);
+    },
+  });
+
+  return (
+    <div className="space-y-3 text-sm">
+      <ol className="list-decimal space-y-1 ps-5 text-slate-600">
+        <li>Facebook asks you to sign in and approve posting for this app.</li>
+        <li>You come straight back here and pick the Page your posts go out as.</li>
+      </ol>
+      {begin.isError ? <ErrorBox error={begin.error} /> : null}
+      <button
+        type="button"
+        className={btnPrimary}
+        disabled={begin.isPending}
+        onClick={() => begin.mutate()}
+      >
+        {begin.isPending ? 'Opening Facebook…' : label}
+      </button>
+      <p className="text-xs text-slate-500">
+        The permission asked for is posting as the Pages you administer. The token is stored
+        encrypted and never shown again.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * The Pages this Facebook account administers. Picking one is what makes the
+ * Studio publish as that Page rather than to the shared demo account.
+ */
+function FacebookPagePicker({ onChanged }: { onChanged: () => void }) {
+  const pages = useQuery({ queryKey: ['facebook-pages'], queryFn: api.facebookPages });
+  const [pageId, setPageId] = useState('');
+  const select = useMutation({
+    mutationFn: (id: string) => api.selectFacebookPage(id),
+    onSuccess: () => {
+      onChanged();
+      void pages.refetch();
+    },
+  });
+
+  if (pages.isPending) return <p className="text-sm text-slate-500">Reading your Pages…</p>;
+  if (pages.isError) return <ErrorBox error={pages.error} onRetry={() => void pages.refetch()} />;
+  const list = pages.data?.pages ?? [];
+  if (list.length === 0) {
+    return (
+      <p className="text-sm text-slate-500">
+        This Facebook account administers no Page, so there is nothing to publish as yet.
+      </p>
+    );
+  }
+  const current = pageId || pages.data?.selectedPageId || list[0]?.id || '';
+  return (
+    <div className="space-y-2">
+      <label className="block text-sm">
+        Page
+        <select
+          className={`${inputCls} mt-1`}
+          value={current}
+          onChange={(e) => setPageId(e.target.value)}
+        >
+          {list.map((page) => (
+            <option key={page.id} value={page.id}>
+              {page.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {select.isError ? <ErrorBox error={select.error} /> : null}
+      <button
+        type="button"
+        className={btnGhost}
+        disabled={select.isPending || current === pages.data?.selectedPageId}
+        onClick={() => select.mutate(current)}
+      >
+        {select.isPending ? 'Saving…' : 'Publish as this Page'}
+      </button>
+    </div>
   );
 }

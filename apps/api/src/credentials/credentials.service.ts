@@ -11,6 +11,11 @@ import {
   type LinkedInTokens,
 } from './linkedin-oauth.client.js';
 import { createState, readState } from './linkedin-state.js';
+import {
+  FacebookOAuthClient,
+  type FacebookPage,
+  type FacebookTokens,
+} from './facebook-oauth.client.js';
 
 /** How long before expiry a LinkedIn token is renewed on the way out. */
 const LINKEDIN_REFRESH_MARGIN_MS = 5 * 60 * 1000;
@@ -24,6 +29,28 @@ interface LinkedInTokenPayload {
   /** `urn:li:person:<id>`, absent when the token carries no profile scope. */
   authorUrn?: string;
   name?: string;
+}
+
+/** One Page the member administers, as stored inside the sealed secret. */
+interface FacebookPageToken {
+  id: string;
+  name: string;
+  /** Page access token; sealed with the rest and never returned. */
+  accessToken: string;
+}
+
+/** What one user's Facebook connection is, sealed as one secret. */
+interface FacebookTokenPayload {
+  /** Long-lived member token; the Page tokens are what publishing uses. */
+  accessToken: string;
+  /** Epoch milliseconds; absent when Meta did not say. */
+  expiresAt?: number;
+  memberId?: string;
+  memberName?: string;
+  /** Every Page the member administers, with its own token. */
+  pages: FacebookPageToken[];
+  /** The Page the user picked to publish as. */
+  selectedPageId?: string;
 }
 
 /** What the connections screen may see. Never includes the secret. */
@@ -50,6 +77,7 @@ export class CredentialsService {
   private readonly key: Buffer;
 
   private readonly linkedin: LinkedInOAuthClient;
+  private readonly facebook: FacebookOAuthClient;
   /** Signs the OAuth `state`; never leaves the process. */
   private readonly stateSecret: string;
   /** Dashboard origin the browser returns to after the LinkedIn callback. */
@@ -59,6 +87,7 @@ export class CredentialsService {
     private readonly prisma: PrismaService,
     private readonly telegram: TelegramAccountClient,
     linkedin: LinkedInOAuthClient,
+    facebook: FacebookOAuthClient,
     config: ConfigService,
   ) {
     const material =
@@ -70,6 +99,7 @@ export class CredentialsService {
     }
     this.key = deriveCredentialKey(material);
     this.linkedin = linkedin;
+    this.facebook = facebook;
     this.stateSecret = config.get<string>('JWT_ACCESS_SECRET') || material;
     const configuredWeb = (config.get<string>('WEB_APP_URL') ?? '').trim();
     const firstOrigin = (config.get<string>('CORS_ORIGIN') ?? '')
@@ -351,5 +381,236 @@ export class CredentialsService {
       where: { userId, platform: 'LINKEDIN' },
       data: { status: 'EXPIRED' },
     });
+  }
+
+  /**
+   * Starts the Facebook connect flow for one user: a signed state and the
+   * consent dialog URL. Fails loudly when the deployment has no Meta app yet,
+   * instead of sending the user to a broken page.
+   */
+  beginFacebookConnect(userId: string): { url: string } {
+    const missing = this.facebook.missingConfiguration();
+    if (missing.length > 0) {
+      throw new BadRequestException(
+        `Connecting Facebook is not set up on this deployment yet: set ${missing.join(', ')} (docs/facebook.md).`,
+      );
+    }
+    return { url: this.facebook.authorizeUrl(createState(userId, this.stateSecret)) };
+  }
+
+  /**
+   * Finishes the flow the browser came back with. The Page tokens are read
+   * while the fresh token is in hand, so the connections screen can offer the
+   * member's Pages straight away. A member who administers exactly one Page is
+   * connected to it without a second step.
+   */
+  async completeFacebookConnect(query: {
+    code?: string;
+    state?: string;
+    error?: string;
+    errorDescription?: string;
+  }): Promise<string> {
+    const back = `${this.webAppUrl}/#/connections`;
+    const failed = (reason: string): string =>
+      `${back}?facebook=error&reason=${encodeURIComponent(reason)}`;
+
+    if (query.error) {
+      return failed(query.errorDescription || query.error);
+    }
+    const state = query.state ? readState(query.state, this.stateSecret) : null;
+    if (!state) {
+      return failed('That sign-in link has expired or was not started here. Connect again.');
+    }
+    if (!query.code) {
+      return failed('Facebook did not send an authorization code. Connect again.');
+    }
+    try {
+      const shortLived = await this.facebook.exchangeCode(query.code);
+      const tokens = await this.facebook.exchangeForLongLived(shortLived.accessToken);
+      const member = await this.facebook.fetchMember(tokens.accessToken);
+      const pages = await this.facebook.fetchPages(tokens.accessToken);
+      const selectedPageId = pages.length === 1 ? pages[0]?.id : undefined;
+      await this.storeFacebookAccount(state.userId, tokens, member, pages, selectedPageId);
+      this.logger.log(
+        `user ${state.userId} connected Facebook as ${member.name ?? 'an unknown member'} with ${pages.length} page(s)`,
+      );
+      return pages.length > 1 ? `${back}?facebook=choose` : `${back}?facebook=connected`;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Facebook connect failed for user ${state.userId}: ${reason}`);
+      return failed(reason);
+    }
+  }
+
+  /**
+   * The Pages this user may publish as, and which one is selected. Names only:
+   * the Page tokens stay inside the sealed secret.
+   */
+  async listFacebookPages(
+    userId: string,
+  ): Promise<{ pages: { id: string; name: string }[]; selectedPageId: string | null }> {
+    const account = await this.prisma.platformAccount.findUnique({
+      where: { userId_platform: { userId, platform: 'FACEBOOK' } },
+    });
+    if (!account) return { pages: [], selectedPageId: null };
+    const payload = this.openFacebookPayload(account);
+    if (!payload) return { pages: [], selectedPageId: null };
+    return {
+      pages: payload.pages.map((page) => ({ id: page.id, name: page.name })),
+      selectedPageId: payload.selectedPageId ?? null,
+    };
+  }
+
+  /** Picks the Page a user publishes as. The id must be one they administer. */
+  async selectFacebookPage(userId: string, pageId: string): Promise<PlatformAccountView> {
+    const account = await this.prisma.platformAccount.findUnique({
+      where: { userId_platform: { userId, platform: 'FACEBOOK' } },
+    });
+    if (!account) throw new NotFoundException('No Facebook account is connected.');
+    const payload = this.openFacebookPayload(account);
+    if (!payload) {
+      throw new BadRequestException('The stored Facebook connection could not be read; reconnect.');
+    }
+    const page = payload.pages.find((candidate) => candidate.id === pageId);
+    if (!page) {
+      throw new BadRequestException('That Page is not one this Facebook account administers.');
+    }
+    const sealed = sealSecret(JSON.stringify({ ...payload, selectedPageId: page.id }), this.key);
+    const updated = await this.prisma.platformAccount.update({
+      where: { userId_platform: { userId, platform: 'FACEBOOK' } },
+      data: {
+        encryptedSecret: sealed.ciphertext,
+        iv: sealed.iv,
+        authTag: sealed.authTag,
+        keyVersion: sealed.keyVersion,
+        targetId: page.id,
+        targetLabel: page.name,
+        status: 'ACTIVE',
+      },
+    });
+    this.logger.log(`user ${userId} will publish Facebook as page ${page.id}`);
+    return {
+      platform: updated.platform,
+      label: updated.label,
+      targetId: updated.targetId,
+      targetLabel: updated.targetLabel,
+      status: updated.status,
+      createdAt: updated.createdAt,
+    };
+  }
+
+  /**
+   * The delivery target for one user's own Facebook Page, or null when they
+   * have none (or have not picked a Page yet), so the delivery uses the shared
+   * account. Page tokens do not expire the way member tokens do, but a record
+   * that cannot be decrypted is treated as absent rather than failing.
+   */
+  async resolveFacebookTarget(userId: string): Promise<PublishTarget | null> {
+    const account = await this.prisma.platformAccount.findUnique({
+      where: { userId_platform: { userId, platform: 'FACEBOOK' } },
+    });
+    if (!account || account.status !== 'ACTIVE') return null;
+    const payload = this.openFacebookPayload(account);
+    if (!payload) {
+      this.logger.warn(
+        `Facebook credentials for user ${userId} could not be decrypted; using the shared account.`,
+      );
+      return null;
+    }
+    const pageId =
+      payload.selectedPageId ?? (payload.pages.length === 1 ? payload.pages[0]?.id : null);
+    const page = payload.pages.find((candidate) => candidate.id === pageId);
+    if (!page) return null;
+    return { platform: 'FACEBOOK', pageId: page.id, pageAccessToken: page.accessToken };
+  }
+
+  /** Seals one user's Facebook tokens and Pages as a single secret. */
+  private async storeFacebookAccount(
+    userId: string,
+    tokens: FacebookTokens,
+    member: { id?: string; name?: string },
+    pages: FacebookPage[],
+    selectedPageId: string | undefined,
+  ): Promise<void> {
+    const stored: FacebookPageToken[] = pages.map((page) => ({
+      id: page.id,
+      name: page.name,
+      accessToken: page.accessToken,
+    }));
+    const payload: FacebookTokenPayload = {
+      accessToken: tokens.accessToken,
+      ...(tokens.expiresAt !== undefined ? { expiresAt: tokens.expiresAt } : {}),
+      ...(member.id ? { memberId: member.id } : {}),
+      ...(member.name ? { memberName: member.name } : {}),
+      pages: stored,
+      ...(selectedPageId ? { selectedPageId } : {}),
+    };
+    const selected = stored.find((page) => page.id === selectedPageId);
+    const sealed = sealSecret(JSON.stringify(payload), this.key);
+    const data = {
+      encryptedSecret: sealed.ciphertext,
+      iv: sealed.iv,
+      authTag: sealed.authTag,
+      keyVersion: sealed.keyVersion,
+      label: member.name ?? 'Facebook account',
+      targetId: selected?.id ?? null,
+      targetLabel: selected?.name ?? null,
+      status: 'ACTIVE',
+    };
+    await this.prisma.platformAccount.upsert({
+      where: { userId_platform: { userId, platform: 'FACEBOOK' } },
+      create: { userId, platform: 'FACEBOOK', ...data },
+      update: data,
+    });
+  }
+
+  /** The sealed Facebook payload, or null when the record cannot be read. */
+  private openFacebookPayload(account: {
+    encryptedSecret: string;
+    iv: string;
+    authTag: string;
+    keyVersion: number;
+  }): FacebookTokenPayload | null {
+    let raw: string;
+    try {
+      raw = openSecret(
+        {
+          ciphertext: account.encryptedSecret,
+          iv: account.iv,
+          authTag: account.authTag,
+          keyVersion: account.keyVersion,
+        },
+        this.key,
+      );
+    } catch {
+      return null;
+    }
+    let parsed: Partial<FacebookTokenPayload>;
+    try {
+      parsed = JSON.parse(raw) as Partial<FacebookTokenPayload>;
+    } catch {
+      return null;
+    }
+    if (typeof parsed.accessToken !== 'string' || parsed.accessToken.length === 0) return null;
+    const pages = Array.isArray(parsed.pages)
+      ? parsed.pages.filter(
+          (page): page is FacebookPageToken =>
+            typeof page === 'object' &&
+            page !== null &&
+            typeof page.id === 'string' &&
+            typeof page.name === 'string' &&
+            typeof page.accessToken === 'string',
+        )
+      : [];
+    return {
+      accessToken: parsed.accessToken,
+      ...(typeof parsed.expiresAt === 'number' ? { expiresAt: parsed.expiresAt } : {}),
+      ...(typeof parsed.memberId === 'string' ? { memberId: parsed.memberId } : {}),
+      ...(typeof parsed.memberName === 'string' ? { memberName: parsed.memberName } : {}),
+      pages,
+      ...(typeof parsed.selectedPageId === 'string'
+        ? { selectedPageId: parsed.selectedPageId }
+        : {}),
+    };
   }
 }
