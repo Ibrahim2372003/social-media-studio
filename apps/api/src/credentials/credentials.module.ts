@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
-import { CredentialsController } from './credentials.controller.js';
+import { CredentialsController, LinkedInCallbackController } from './credentials.controller.js';
 import { CredentialsService } from './credentials.service.js';
+import { LinkedInOAuthClient } from './linkedin-oauth.client.js';
 import { TelegramAccountClient } from './telegram-account.client.js';
 
 /**
@@ -10,8 +11,8 @@ import { TelegramAccountClient } from './telegram-account.client.js';
  */
 @Module({
   imports: [AuthModule],
-  controllers: [CredentialsController],
-  providers: [CredentialsService, TelegramAccountClient],
+  controllers: [CredentialsController, LinkedInCallbackController],
+  providers: [CredentialsService, TelegramAccountClient, LinkedInOAuthClient],
   exports: [CredentialsService],
 })
 export class CredentialsModule {}
