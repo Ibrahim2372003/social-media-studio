@@ -255,4 +255,4 @@ function firstValue(config: ConfigService, ...names: string[]): string {
 function defaultRedirectUri(config: ConfigService): string {
   const base = firstValue(config, 'RENDER_EXTERNAL_URL', 'PUBLIC_API_URL').replace(/\/+$/, '');
   return base.length > 0 ? `${base}/platform-accounts/facebook/callback` : '';
-    }
+}
