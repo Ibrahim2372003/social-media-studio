@@ -19,3 +19,14 @@ export class ConnectTelegramDto {
   @MaxLength(100)
   chatId!: string;
 }
+
+export class SelectFacebookPageDto {
+  @ApiProperty({
+    description: 'Id of the Facebook Page to publish as. Must be one this account administers.',
+    example: '147068215000000',
+  })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  pageId!: string;
+}
