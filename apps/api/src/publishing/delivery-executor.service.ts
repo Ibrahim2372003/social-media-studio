@@ -5,7 +5,12 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { CredentialsService } from '../credentials/credentials.service.js';
 import { decideNextState, sharedQuotaExceeded } from './delivery-rules.js';
 import { DeliveryView, deliveryView } from './dto.js';
-import { PublisherRegistry, PublishOutcome, SOCIAL_PUBLISHERS } from './publisher.js';
+import {
+  PublisherRegistry,
+  PublishOutcome,
+  SOCIAL_PUBLISHERS,
+  type PublishTarget,
+} from './publisher.js';
 
 const withAttemptCount = { _count: { select: { attempts: true } } } as const;
 
@@ -178,10 +183,12 @@ export class DeliveryExecutor {
    * lookup failure falls back to the shared account instead of failing the
    * delivery.
    */
-  private async resolveTarget(platform: Platform, userId: string) {
-    if (platform !== 'TELEGRAM') return null;
+  private async resolveTarget(platform: Platform, userId: string): Promise<PublishTarget | null> {
+    if (platform !== 'TELEGRAM' && platform !== 'LINKEDIN') return null;
     try {
-      return await this.credentials.resolveTelegramTarget(userId);
+      return platform === 'TELEGRAM'
+        ? await this.credentials.resolveTelegramTarget(userId)
+        : await this.credentials.resolveLinkedInTarget(userId);
     } catch (error) {
       this.logger.warn(
         `could not resolve ${platform} credentials for user ${userId}: ${String(error)}`,
