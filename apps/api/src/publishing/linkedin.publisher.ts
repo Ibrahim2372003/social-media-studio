@@ -42,8 +42,9 @@ interface UgcPostBody {
  *   person checks the LinkedIn profile first.
  * - Failures that prove nothing was sent (connection refused, DNS) -> TRANSIENT_ERROR.
  *
- * The access token is a secret: it is only read from configuration and is
- * removed from every message this adapter returns.
+ * The access token is a secret: it comes from configuration or from the
+ * delivery's own target, and is removed from every message this adapter
+ * returns.
  */
 @Injectable()
 export class LinkedInPublisher implements SocialPublisher {
@@ -70,11 +71,14 @@ export class LinkedInPublisher implements SocialPublisher {
   }
 
   async publish(request: PublishRequest): Promise<PublishOutcome> {
-    const token = this.token;
+    // A user's own member token wins over the deployment token (docs/linkedin.md).
+    const own = request.target?.platform === 'LINKEDIN' ? request.target : undefined;
+    const token = own?.accessToken ?? this.token;
     if (!token) {
       return {
         kind: 'PERMANENT_ERROR',
-        message: 'LinkedIn is not configured: set LINKEDIN_ACCESS_TOKEN (see docs/linkedin.md).',
+        message:
+          'LinkedIn is not configured: connect an account, or set LINKEDIN_ACCESS_TOKEN (see docs/linkedin.md).',
         httpStatus: 0,
         errorCode: 'NOT_CONFIGURED',
       };
@@ -97,7 +101,7 @@ export class LinkedInPublisher implements SocialPublisher {
       };
     }
 
-    const author = await this.resolveAuthorUrn(token);
+    const author = own?.authorUrn ?? (await this.resolveAuthorUrn(token));
     if (typeof author !== 'string') {
       return author;
     }

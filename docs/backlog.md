@@ -88,10 +88,11 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 ## Phase 10, LinkedIn adapter (implemented, in review)
 
 - `LinkedInPublisher` for the free Share API (`POST /v2/ugcPosts`), registered for the `LINKEDIN` platform. X, Facebook and Instagram stay on the mock adapter. No migration.
-- Credentials come from `LINKEDIN_ACCESS_TOKEN` only, plus optional `LINKEDIN_AUTHOR_URN` and `LINKEDIN_VISIBILITY`. Without a token, deliveries fail with the permanent `NOT_CONFIGURED` error, never a silent mock. The token is redacted from stored errors.
-- The author is the configured URN, or the token's own member resolved through `/v2/userinfo` (OpenID) with a `/v2/me` fallback. Character limit 3000.
+- Credentials come from a user's own connected LinkedIn account, or from `LINKEDIN_ACCESS_TOKEN` for a deployment that publishes as one member, plus optional `LINKEDIN_AUTHOR_URN` and `LINKEDIN_VISIBILITY`. Without either, deliveries fail with the permanent `NOT_CONFIGURED` error, never a silent mock. Tokens are redacted from stored errors.
+- Per-user connect flow (implemented, in review): `GET /platform-accounts/linkedin/authorize` returns the consent URL with a signed ten-minute state, and the public `GET /platform-accounts/linkedin/callback` verifies that state, exchanges the code, and stores the member token sealed in `PlatformAccount`. `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` and `LINKEDIN_REDIRECT_URI` turn it on; `WEB_APP_URL` says where the browser lands. The Connections page has a **Connect LinkedIn** card instead of the "comes next" note.
+- The author is the connected member URN, the configured URN, or the token's own member resolved through `/v2/userinfo` (OpenID) with a `/v2/me` fallback. Character limit 3000.
 - Honest classification: 201 with `X-RestLi-Id` is published (share URN stored as `remoteId`), 429 with `Retry-After` is rate limited, 401/403 is permanent (renew the token, never retry), other 4xx are permanent, 5xx and timeouts are ambiguous (LinkedIn has no idempotency key), refused connections are transient.
-- Member tokens expire after about 60 days; renewal is a documented manual step.
+- Member tokens expire after about 60 days. A connection renews itself within five minutes of expiry when LinkedIn issued a refresh token, marks the row `EXPIRED` and asks for a reconnect when it did not, and a deployment token is renewed by hand.
 - Tests use a local HTTP stub and need no credentials. Details and limitations in [linkedin.md](linkedin.md).
 
 ## Phase 11, Onboarding, guide and polish (implemented, in review)
@@ -185,7 +186,7 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - A **Connections** page in the app: per-platform cards, the three-step bot setup, connect and disconnect.
 - Shared-account guard: `SHARED_PUBLISH_DAILY_CAP` (5), `SHARED_PUBLISH_EXEMPT_EMAILS` for the owner's login, and `SHARED_PUBLISH_FOOTER` so shared posts say where they came from.
 - Docs: [credentials.md](credentials.md). Tests: secret box, publisher target, cap boundary.
-- Not done: LinkedIn, Facebook and Instagram connections; they need OAuth and real adapters first.
+- Not done: Facebook and Instagram connections; they need OAuth and real adapters first.
 
 ## Open decisions to resolve before their phase
 
@@ -195,5 +196,5 @@ Ordered by the roadmap in [master-plan.md](master-plan.md). Work one small slice
 - Real AI provider: access, pricing, privacy, Arabic quality (still open after Phase 8; criteria in ai-assistant.md).
 
 - Deploying the worker on a free tier: scheduled publishing needs a long-lived process plus Redis. Options are a host with a free background worker, or a scheduled job that runs the worker's sweep. Decide only if the demo should publish on a schedule.
-- Per-user credentials for LinkedIn, Facebook and Instagram: Telegram ships first (Phase 21); the others need OAuth and real adapters. Decide the order when their adapters exist.
+- Per-user credentials for Facebook and Instagram: Telegram and LinkedIn have their own flows; the other two need OAuth and real adapters first. Decide the order when their adapters exist.
 - Demo data reset: the public demo's Neon branch is throwaway. Decide whether it needs a scheduled reset (a free Neon branch reset, or a cron in the deploy pipeline) or whether "anyone can register, data may vanish" is enough.

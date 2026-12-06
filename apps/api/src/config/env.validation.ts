@@ -137,6 +137,49 @@ export class EnvironmentVariables {
   @IsString()
   LINKEDIN_API_BASE_URL?: string;
 
+  /**
+   * Client id of the LinkedIn developer app (Phase 10, per-user connections).
+   * Not a secret: it appears in the consent URL.
+   */
+  @IsOptional()
+  @IsString()
+  LINKEDIN_CLIENT_ID?: string;
+
+  /**
+   * Client secret of that app. Secret: set it in the host's environment only,
+   * never in the repository, a chat or a log (docs/linkedin.md).
+   */
+  @IsOptional()
+  @IsString()
+  LINKEDIN_CLIENT_SECRET?: string;
+
+  /**
+   * The redirect URL registered on the app, for example
+   * `https://<api host>/platform-accounts/linkedin/callback`. LinkedIn compares
+   * it exactly, so it is configuration and never derived from the request.
+   */
+  @IsOptional()
+  @IsString()
+  LINKEDIN_REDIRECT_URI?: string;
+
+  /** Scopes asked for when a user connects. `w_member_social` posts for them. */
+  @IsOptional()
+  @IsString()
+  LINKEDIN_OAUTH_SCOPES?: string;
+
+  /** LinkedIn OAuth host. Only tests and local stubs change the default. */
+  @IsOptional()
+  @IsString()
+  LINKEDIN_OAUTH_BASE_URL?: string;
+
+  /**
+   * Dashboard origin the browser returns to after the LinkedIn callback.
+   * Unset falls back to the first CORS origin.
+   */
+  @IsOptional()
+  @IsString()
+  WEB_APP_URL?: string;
+
   /** Writing provider for AI suggestions. Only the offline mock exists for now. */
   @IsIn(['mock'])
   AI_PROVIDER = 'mock' as const;

@@ -53,6 +53,22 @@ services:
       # set it before anyone connects an account (docs/credentials.md).
       - key: CREDENTIAL_ENCRYPTION_KEY
         generateValue: true
+      # LinkedIn per-user connections (docs/linkedin.md). Create the app at
+      # linkedin.com/developers, add Share on LinkedIn, register the redirect
+      # URL https://social-media-studio-api.onrender.com/platform-accounts/linkedin/callback
+      # on its Auth tab, then paste the client id and secret here. Leave them
+      # empty to keep the LinkedIn card disabled on the dashboard.
+      - key: LINKEDIN_CLIENT_ID
+        sync: false
+      - key: LINKEDIN_CLIENT_SECRET
+        sync: false
+      - key: LINKEDIN_REDIRECT_URI
+        value: https://social-media-studio-api.onrender.com/platform-accounts/linkedin/callback
+      - key: LINKEDIN_OAUTH_SCOPES
+        value: w_member_social
+      # Where the browser returns after the LinkedIn callback.
+      - key: WEB_APP_URL
+        value: https://hima-social-studio.pages.dev
       # Shared-account guard: 5 posts a day per account through the shared
       # destination, and the logins that are never capped.
       - key: SHARED_PUBLISH_DAILY_CAP

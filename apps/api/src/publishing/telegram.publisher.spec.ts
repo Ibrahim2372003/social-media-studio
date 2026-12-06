@@ -173,7 +173,7 @@ describe('TelegramPublisher', () => {
     const outcome = await publisher().publish({
       content: 'mine',
       idempotencyKey: 'k-target',
-      target: { botToken: ownToken, chatId: ownChat },
+      target: { platform: 'TELEGRAM', botToken: ownToken, chatId: ownChat },
     });
     expect(outcome.kind).toBe('PUBLISHED');
     expect(calls[0].url).toBe(`/bot${ownToken}/sendMessage`);
@@ -187,7 +187,11 @@ describe('TelegramPublisher', () => {
     const outcome = await bare.publish({
       content: 'mine',
       idempotencyKey: 'k-only-target',
-      target: { botToken: '999999:USER-token-not-real', chatId: '-1009999999999' },
+      target: {
+        platform: 'TELEGRAM',
+        botToken: '999999:USER-token-not-real',
+        chatId: '-1009999999999',
+      },
     });
     expect(outcome.kind).toBe('PUBLISHED');
     expect(calls).toHaveLength(1);
