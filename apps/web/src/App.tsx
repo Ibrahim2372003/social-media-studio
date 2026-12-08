@@ -99,8 +99,8 @@ function GuestWritePrompt() {
     >
       <p className="font-medium">Guest mode is read-only</p>
       <p className="mt-1 text-sm text-slate-600">
-        Create a free account to write posts, use the assistant and publish. Your guest session stays
-        open until you do.
+        Create a free account to write posts, use the assistant and publish. Your guest session
+        stays open until you do.
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" className={btnPrimary} onClick={() => void logout()}>
