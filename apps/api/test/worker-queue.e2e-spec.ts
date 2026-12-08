@@ -7,10 +7,20 @@ import { DELIVERY_QUEUE_NAME, jobIdFor } from '../src/worker/worker-rules.js';
 const describeRedis = process.env.REDIS_URL ? describe : describe.skip;
 
 describeRedis('BullMQ delivery queue (Redis-backed)', () => {
-  const url = process.env.REDIS_URL as string;
-  const queue = new BullMqDeliveryQueue(url);
-  const inspector = new Queue(DELIVERY_QUEUE_NAME, { connection: redisConnection(url) });
+  // Built in beforeAll, not at describe time: describe.skip still runs this
+  // callback to collect the tests, and both constructors parse REDIS_URL, which
+  // throws when it is unset (a clone with no Redis, which is how a reviewer
+  // first runs the suite).
+  let url: string;
+  let queue: BullMqDeliveryQueue;
+  let inspector: Queue;
   let worker: Worker | undefined;
+
+  beforeAll(() => {
+    url = process.env.REDIS_URL as string;
+    queue = new BullMqDeliveryQueue(url);
+    inspector = new Queue(DELIVERY_QUEUE_NAME, { connection: redisConnection(url) });
+  });
 
   beforeEach(async () => {
     await inspector.obliterate({ force: true });
