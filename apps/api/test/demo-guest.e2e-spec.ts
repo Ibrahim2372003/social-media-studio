@@ -104,7 +104,9 @@ describeDb('Demo and guest sessions (database-backed e2e)', () => {
       .expect(200);
 
     expect(firstList.body.items.map((c: { name: string }) => c.name)).toContain('Only in demo one');
-    expect(secondList.body.items.map((c: { name: string }) => c.name)).not.toContain('Only in demo one');
+    expect(secondList.body.items.map((c: { name: string }) => c.name)).not.toContain(
+      'Only in demo one',
+    );
   });
 
   it('keeps a demo session away from a real account', async () => {
@@ -154,7 +156,9 @@ describeDb('Demo and guest sessions (database-backed e2e)', () => {
       .expect(200);
     expect(campaigns.body.total).toBe(2);
 
-    const showcase = await prisma.user.findUnique({ where: { email: 'guest-showcase@demo.studio.local' } });
+    const showcase = await prisma.user.findUnique({
+      where: { email: 'guest-showcase@demo.studio.local' },
+    });
     expect(showcase?.isShowcase).toBe(true);
   });
 
@@ -167,7 +171,11 @@ describeDb('Demo and guest sessions (database-backed e2e)', () => {
     const posts = await request(server()).get('/posts').set(auth).expect(200);
     const postId = posts.body.items[0].id as string;
 
-    const create = await request(server()).post('/campaigns').set(auth).send({ name: 'Nope' }).expect(403);
+    const create = await request(server())
+      .post('/campaigns')
+      .set(auth)
+      .send({ name: 'Nope' })
+      .expect(403);
     expect(create.body.error).toBe('guest_read_only');
 
     const patch = await request(server())
@@ -179,13 +187,23 @@ describeDb('Demo and guest sessions (database-backed e2e)', () => {
 
     await request(server()).delete(`/campaigns/${campaignId}`).set(auth).expect(403);
     await request(server()).post('/posts').set(auth).send({ content: 'Nope' }).expect(403);
-    await request(server()).patch(`/posts/${postId}`).set(auth).send({ content: 'Nope' }).expect(403);
-    await request(server()).post(`/posts/${postId}/status`).set(auth).send({ status: 'READY' }).expect(403);
+    await request(server())
+      .patch(`/posts/${postId}`)
+      .set(auth)
+      .send({ content: 'Nope' })
+      .expect(403);
+    await request(server())
+      .post(`/posts/${postId}/status`)
+      .set(auth)
+      .send({ status: 'READY' })
+      .expect(403);
 
     // Nothing moved underneath: the sample content is untouched.
     const after = await request(server()).get('/campaigns').set(auth).expect(200);
     expect(after.body.total).toBe(2);
-    expect(after.body.items.find((c: { id: string }) => c.id === campaignId).name).not.toBe('Renamed');
+    expect(after.body.items.find((c: { id: string }) => c.id === campaignId).name).not.toBe(
+      'Renamed',
+    );
   });
 
   it('keeps a guest away from a demo visitor’s content', async () => {
@@ -201,7 +219,9 @@ describeDb('Demo and guest sessions (database-backed e2e)', () => {
       .get('/campaigns')
       .set('Authorization', `Bearer ${guest.accessToken}`)
       .expect(200);
-    expect(list.body.items.map((c: { name: string }) => c.name)).not.toContain('Demo only campaign');
+    expect(list.body.items.map((c: { name: string }) => c.name)).not.toContain(
+      'Demo only campaign',
+    );
   });
 
   it('closes a demo session and removes its data', async () => {
