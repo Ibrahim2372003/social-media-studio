@@ -2,7 +2,19 @@
 
 An AI-powered social media management platform: create campaigns, write and review posts with an AI writing assistant (Modern Standard Arabic, Egyptian Arabic, English and mixed text), schedule them, and publish them reliably across platforms.
 
-> **Status: Phase 18 (free public deployment and configuration docs) in review.** The API has campaigns and posts with draft history on Prisma/PostgreSQL, JWT auth with refresh-token rotation, and a publishing engine with idempotency, per-destination deliveries, retries and reconciliation. A separate worker (BullMQ on Redis) publishes scheduled posts and recovers after crashes. Telegram and LinkedIn are real publishing destinations; the other platforms use a deterministic mock. Posts carry images (Cloudinary free tier), go through an optional approval round, and can be planned on a calendar with templates, hashtag and best-time suggestions. The dashboard is a React app with full RTL and mixed Arabic-English support.
+> **Status: deployed.** Live at <https://hima-social-studio.pages.dev>; phases 0 to 18 are merged on `main`. The API has campaigns and posts with draft history on Prisma/PostgreSQL, JWT auth with refresh-token rotation, and a publishing engine with idempotency, per-destination deliveries, retries and reconciliation. A separate worker (BullMQ on Redis) publishes scheduled posts and recovers after crashes. Telegram, LinkedIn and Facebook are real publishing destinations; X and Instagram use a deterministic mock. Posts carry images (Cloudinary free tier), go through an optional approval round, and can be planned on a calendar with templates, hashtag and best-time suggestions. The dashboard is a React app with full RTL and mixed Arabic-English support.
+
+## Try it
+
+Live demo: <https://hima-social-studio.pages.dev>
+
+No account and no credentials: the sign-in screen offers **Try the demo** for a sample
+workspace with campaigns and posts already in it, and **Continue as guest** for a read-only
+look around.
+
+The dashboard is published by `.github/workflows/deploy-dashboard.yml` on every merge to
+`main`. That job skips itself while the Cloudflare secrets are unset, so the live build can
+trail `main`; the demo and guest entry points are on `main`.
 
 ## What it does
 
@@ -60,7 +72,7 @@ No card, no Vercel, nothing running on your machine: the API on Render's free we
 
 Click-by-click steps, free-plan limits, the demo's honest limitations and troubleshooting: [docs/deployment.md](docs/deployment.md).
 
-Two things the free demo does not do, by design: it has no worker (Render's free plan has no background workers, so scheduled posts stay `SCHEDULED`), and it ships with Telegram, LinkedIn and Cloudinary unset, so publishing and image upload report `NOT_CONFIGURED` until you add credentials in the dashboard.
+What the free deployment gives up: Render's free plan has no background worker, so `render.yaml` sets `INLINE_SCHEDULER=1` and the API runs the scheduling sweep itself every minute, which is why scheduled posts still publish on the demo (see [docs/deployment.md](docs/deployment.md) for the trade-off). Telegram, LinkedIn and Cloudinary are unset in a fresh deployment, so a delivery or an upload without them reports `NOT_CONFIGURED` rather than failing silently. The public demo has Telegram and Cloudinary configured and LinkedIn not.
 
 ## Configuration
 
@@ -146,6 +158,7 @@ The worker is an entrypoint of `apps/api`, so it shares Prisma and the publishin
 
 - NestJS 12 is ESM-only, so the API is an ES module project (`"type": "module"`, `.js` suffixes on relative imports) and its Jest tests run with `--experimental-vm-modules`.
 - The mock platform stores everything in memory; it is a test tool, not a production adapter.
+- X and Instagram have no adapter yet, so they go to the mock platform (`npm run dev:mock`). That mock is not running on the live demo, so publishing to X or Instagram there ends in a connection error. Telegram, LinkedIn and Facebook are real adapters and answer `NOT_CONFIGURED` instead.
 - Images are stored and shown on a post, but the publishers still send text only: attaching the picture on Telegram or LinkedIn is not implemented.
 - The worker has no health endpoint or metrics; run one worker per environment.
 - The dashboard has unit tests but no browser end-to-end tests yet.
@@ -173,16 +186,16 @@ The worker is an entrypoint of `apps/api`, so it shares Prisma and the publishin
 
 | Phase | Name                                          | Status    |
 | ----- | --------------------------------------------- | --------- |
-| 0-9   | Foundation to dashboard and writing workspace | Done      |
-| 10    | LinkedIn integration                          | In review |
-| 11    | Onboarding, guide and polish                  | In review |
-| 12    | Content calendar                              | In review |
-| 13    | Post templates                                | In review |
-| 14    | Hashtags and best-time suggestions            | In review |
-| 15    | Approval flow                                 | In review |
-| 16    | Weekly summary to Telegram                    | In review |
-| 17    | Images on a post                              | In review |
-| 18    | Free public deployment and configuration docs | In review |
+| 0-9   | Foundation to dashboard and writing workspace | Merged    |
+| 10    | LinkedIn integration                          | Merged    |
+| 11    | Onboarding, guide and polish                  | Merged    |
+| 12    | Content calendar                              | Merged    |
+| 13    | Post templates                                | Merged    |
+| 14    | Hashtags and best-time suggestions            | Merged    |
+| 15    | Approval flow                                 | Merged    |
+| 16    | Weekly summary to Telegram                    | Merged    |
+| 17    | Images on a post                              | Merged    |
+| 18    | Free public deployment and configuration docs | Merged    |
 
 ## License
 
