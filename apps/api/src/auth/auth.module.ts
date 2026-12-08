@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { GuestReadOnlyGuard } from './guest-read-only.guard.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 
 @Module({
@@ -16,7 +18,13 @@ import { JwtAuthGuard } from './jwt-auth.guard.js';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtAuthGuard],
+  providers: [
+    AuthService,
+    JwtAuthGuard,
+    // Global so guest tokens are refused on every writing route in the API,
+    // not only the ones that remember to check.
+    { provide: APP_GUARD, useClass: GuestReadOnlyGuard },
+  ],
   exports: [AuthService, JwtAuthGuard, JwtModule],
 })
 export class AuthModule {}

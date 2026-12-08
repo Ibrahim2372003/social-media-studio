@@ -14,6 +14,13 @@ model User {
   name               String?
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
+  /// Throwaway account created by "Try demo": seeded with sample content
+  /// and deleted when the visitor leaves. An ordinary user row otherwise,
+  /// so every existing ownership check keeps demo visitors apart.
+  isDemo             Boolean             @default(false)
+  /// The single read-only showcase account guest sessions read from.
+  /// Nobody can log into it: no password is ever issued for it.
+  isShowcase         Boolean             @default(false)
   refreshTokens      RefreshToken[]
   campaigns          Campaign[]
   posts              Post[]
@@ -27,6 +34,9 @@ model RefreshToken {
   id           String    @id @default(uuid())
   tokenHash    String    @unique
   familyId     String
+  /// Set for demo and guest sessions so a rotated access token keeps its
+  /// mode: "DEMO" or "GUEST". Null for ordinary accounts.
+  role         String?
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId       String
   expiresAt    DateTime
