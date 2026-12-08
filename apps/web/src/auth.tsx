@@ -209,8 +209,8 @@ function AuthScreen({ onDone }: { onDone: () => void }) {
             Try the demo
           </button>
           <p className="text-center text-xs text-slate-500">
-            A sample workspace with campaigns and posts already in it. Nothing you do there touches a
-            real account.
+            A sample workspace with campaigns and posts already in it. Nothing you do there touches
+            a real account.
           </p>
           <button
             type="button"
