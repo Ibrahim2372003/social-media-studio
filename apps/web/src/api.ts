@@ -226,6 +226,17 @@ export function onSessionEnded(fn: Listener): () => void {
   return () => logoutListeners.delete(fn);
 }
 
+const guestWriteListeners = new Set<Listener>();
+/**
+ * Fires when the API refuses a write because this is a read-only guest
+ * session. The server is the one enforcing it; this only lets the dashboard
+ * answer with "create an account" instead of a bare error.
+ */
+export function onGuestWriteAttempt(fn: Listener): () => void {
+  guestWriteListeners.add(fn);
+  return () => guestWriteListeners.delete(fn);
+}
+
 export function errorMessage(body: unknown, fallback: string): string {
   if (body && typeof body === 'object' && 'message' in body) {
     const m = (body as { message: unknown }).message;
@@ -281,6 +292,14 @@ async function request<T>(
   }
   if (!res.ok) {
     const body: unknown = await res.json().catch(() => null);
+    if (
+      res.status === 403 &&
+      body !== null &&
+      typeof body === 'object' &&
+      (body as { error?: string }).error === 'guest_read_only'
+    ) {
+      guestWriteListeners.forEach((fn) => fn());
+    }
     throw new ApiError(errorMessage(body, `Request failed with status ${res.status}`), res.status);
   }
   if (res.status === 204) return undefined as T;
@@ -323,7 +342,30 @@ export const api = {
       }).catch(() => undefined);
     }
   },
-  me: () => request<{ id: string; email: string; name: string | null }>('/auth/me'),
+  me: () =>
+    request<{
+      id: string;
+      email: string | null;
+      name: string | null;
+      /** USER for a real account, DEMO for a demo visitor, GUEST for read-only browsing. */
+      role: 'USER' | 'DEMO' | 'GUEST';
+    }>('/auth/me'),
+
+  /** "Try demo": a throwaway account seeded with sample content. */
+  async startDemo(): Promise<void> {
+    const t = await request<Tokens>('/auth/demo', { method: 'POST', auth: false });
+    saveTokens({ accessToken: t.accessToken, refreshToken: t.refreshToken });
+  },
+  /** Guest mode: read-only tokens over the shared sample workspace. */
+  async startGuest(): Promise<void> {
+    const t = await request<Tokens>('/auth/guest', { method: 'POST', auth: false });
+    saveTokens({ accessToken: t.accessToken, refreshToken: t.refreshToken });
+  },
+  /** Leaving the demo deletes the throwaway account, then drops the session. */
+  async exitDemo(): Promise<void> {
+    await request<{ deleted: boolean }>('/auth/demo', { method: 'DELETE' }).catch(() => undefined);
+    saveTokens(null);
+  },
 
   listCampaigns: (
     p: { status?: CampaignStatus; q?: string; page?: number; pageSize?: number } = {},

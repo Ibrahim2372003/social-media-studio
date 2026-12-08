@@ -10,7 +10,14 @@ import { Request } from 'express';
 
 export interface AuthenticatedUser {
   id: string;
+  /** USER for an ordinary account, DEMO for a demo visitor, GUEST for the read-only showcase. */
+  role: SessionRole;
 }
+
+export const SESSION_ROLE_DEMO = 'DEMO';
+export const SESSION_ROLE_GUEST = 'GUEST';
+
+export type SessionRole = 'USER' | 'DEMO' | 'GUEST';
 
 interface RequestWithUser extends Request {
   user?: AuthenticatedUser;
@@ -32,8 +39,16 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Missing bearer token.');
     }
     try {
-      const payload = await this.jwt.verifyAsync<{ sub: string }>(header.slice(7));
-      request.user = { id: payload.sub };
+      const payload = await this.jwt.verifyAsync<{ sub: string; role?: string }>(header.slice(7));
+      request.user = {
+        id: payload.sub,
+        role:
+          payload.role === SESSION_ROLE_GUEST
+            ? 'GUEST'
+            : payload.role === SESSION_ROLE_DEMO
+              ? 'DEMO'
+              : 'USER',
+      };
       return true;
     } catch {
       throw new UnauthorizedException('Invalid or expired access token.');
