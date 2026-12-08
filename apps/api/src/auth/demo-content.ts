@@ -158,8 +158,7 @@ export async function seedDemoContent(
       status: 'READY' as const,
       platforms: ['TELEGRAM'] as const,
       created: daysAgo(3),
-      content:
-        'تحديث الأسبوع: الإرسال بقى لكل منصة لوحدها، ولو منصة وقعت الباقي بيكمل عادي.',
+      content: 'تحديث الأسبوع: الإرسال بقى لكل منصة لوحدها، ولو منصة وقعت الباقي بيكمل عادي.',
     },
     {
       status: 'ARCHIVED' as const,
