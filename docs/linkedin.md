@@ -40,7 +40,7 @@ LINKEDIN_CLIENT_ID=<client id from the Auth tab>
 LINKEDIN_CLIENT_SECRET=<client secret, never in the repository or a chat>
 LINKEDIN_REDIRECT_URI=https://<api host>/platform-accounts/linkedin/callback
 # Where the browser lands after the callback; defaults to the first CORS_ORIGIN:
-WEB_APP_URL=https://hima-social-studio.pages.dev
+WEB_APP_URL=https://social-media-studio-oclt.onrender.com
 # Optional, defaults to w_member_social:
 LINKEDIN_OAUTH_SCOPES=w_member_social
 # Optional, defaults to PUBLIC:
