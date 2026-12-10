@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://hima-social-studio.pages.dev/sitemap.xml
+Sitemap: https://social-media-studio-oclt.onrender.com/sitemap.xml
