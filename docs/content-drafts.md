@@ -18,7 +18,7 @@ Proposed slot: Tuesday 8 December, 10:00 AM Cairo
 >
 > وبعد ما توافق على النص، تجدوله وتنشره من حسابك. مفيش نسخ ولصق بين أربع أدوات.
 >
-> جرّبه: https://hima-social-studio.pages.dev
+> جرّبه: https://social-media-studio-oclt.onrender.com
 > ولو جرّبته، قولي الصياغة طلعت قريبة من أسلوبك ولا لأ.
 
 ## Draft D — the question
@@ -32,7 +32,7 @@ Proposed slot: Thursday 10 December, 8:30 PM Cairo
 > أنا ببني Social Media Studio عشان الجزء المزعج ده يختفي: كتابة، جدولة، ونشر من حسابك، بموافقة قبل كل بوست.
 >
 > قولي أكتر حاجة بتضايقك، وهحاول أحلها في التحديث الجاي.
-> https://hima-social-studio.pages.dev
+> https://social-media-studio-oclt.onrender.com
 
 ## Draft E — the approval step
 
@@ -46,7 +46,7 @@ Proposed slot: Sunday 13 December, 11:00 AM Cairo
 >
 > لو بتدير صفحة أو بتكتب لحسابك الشخصي، ده الفرق بين إنك مطمن وإنك قلقان.
 >
-> جرّبه: https://hima-social-studio.pages.dev
+> جرّبه: https://social-media-studio-oclt.onrender.com
 
 ## How to schedule one
 

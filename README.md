@@ -2,19 +2,20 @@
 
 An AI-powered social media management platform: create campaigns, write and review posts with an AI writing assistant (Modern Standard Arabic, Egyptian Arabic, English and mixed text), schedule them, and publish them reliably across platforms.
 
-> **Status: deployed.** Live at <https://hima-social-studio.pages.dev>; phases 0 to 18 are merged on `main`. The API has campaigns and posts with draft history on Prisma/PostgreSQL, JWT auth with refresh-token rotation, and a publishing engine with idempotency, per-destination deliveries, retries and reconciliation. A separate worker (BullMQ on Redis) publishes scheduled posts and recovers after crashes. Telegram, LinkedIn and Facebook are real publishing destinations; X and Instagram use a deterministic mock. Posts carry images (Cloudinary free tier), go through an optional approval round, and can be planned on a calendar with templates, hashtag and best-time suggestions. The dashboard is a React app with full RTL and mixed Arabic-English support.
+> **Status: deployed.** Live at <https://social-media-studio-oclt.onrender.com>; phases 0 to 18 are merged on `main`. The API has campaigns and posts with draft history on Prisma/PostgreSQL, JWT auth with refresh-token rotation, and a publishing engine with idempotency, per-destination deliveries, retries and reconciliation. A separate worker (BullMQ on Redis) publishes scheduled posts and recovers after crashes. Telegram, LinkedIn and Facebook are real publishing destinations; X and Instagram use a deterministic mock. Posts carry images (Cloudinary free tier), go through an optional approval round, and can be planned on a calendar with templates, hashtag and best-time suggestions. The dashboard is a React app with full RTL and mixed Arabic-English support.
 
 ## Try it
 
-Live demo: <https://hima-social-studio.pages.dev>
+Live demo: <https://social-media-studio-oclt.onrender.com>
 
 No account and no credentials: the sign-in screen offers **Try the demo** for a sample
 workspace with campaigns and posts already in it, and **Continue as guest** for a read-only
 look around.
 
-The dashboard is published by `.github/workflows/deploy-dashboard.yml` on every merge to
-`main`. That job skips itself while the Cloudflare secrets are unset, so the live build can
-trail `main`; the demo and guest entry points are on `main`.
+The dashboard is a static build of `apps/web`, and the live demo serves it from Render. The
+Cloudflare Pages copy is published by `.github/workflows/deploy-dashboard.yml` on every merge
+to `main`; that job skips itself while the Cloudflare secrets are unset, so its build can
+trail `main`. The demo and guest entry points are on `main`.
 
 ## What it does
 
@@ -83,7 +84,7 @@ Every variable is documented in [`.env.example`](.env.example): what it is, whet
 | `DATABASE_URL`                                                         | Everything               | Docker Compose locally, or Neon (Project -> Connect)                                   |
 | `JWT_ACCESS_SECRET`                                                    | Everything in production | You generate it: `openssl rand -hex 32`                                                |
 | `SEED_USER_EMAIL`, `SEED_USER_PASSWORD`                                | A demo account           | You choose them                                                                        |
-| `CORS_ORIGIN`                                                          | A deployed dashboard     | The dashboard's origin, e.g. `https://hima-social-studio.pages.dev`                    |
+| `CORS_ORIGIN`                                                          | A deployed dashboard     | The dashboard's origin, e.g. `https://social-media-studio-oclt.onrender.com`           |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                               | Publishing to Telegram   | `@BotFather` for the token, the channel handle or id for the chat                      |
 | `LINKEDIN_ACCESS_TOKEN`                                                | Publishing to LinkedIn   | LinkedIn developer portal, "Share on LinkedIn" product                                 |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Image upload             | Cloudinary console, free plan                                                          |
